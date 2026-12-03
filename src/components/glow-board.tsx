@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
-import { applyResets, addParent, MAX_PARENTS, addSubtab, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
+import { applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
@@ -58,17 +58,24 @@ export function GlowBoard() {
   }, []);
   useNoAccidentalSelection();
   useVisibleScreen();
-  // Scheduled unchecking: check shortly after any change (e.g. a save loading), every 30 s, and when the page is shown.
+  // Scheduled unchecking. Overdue resets are already applied when a save loads (see the persistence hook);
+  // here a timer fires at the exact next scheduled moment, and checks also run every 30 s (even in a
+  // background tab) and whenever the page is shown, focused, restored or back online.
+  const runResets = useCallback(() => setBoard(previous => applyResets(previous, new Date()) ?? previous), []);
+  const nextReset = nextResetTime(board, new Date())?.getTime() ?? null;
   useEffect(() => {
-    const timer = window.setTimeout(() => setBoard(previous => applyResets(previous, new Date()) ?? previous), 1000);
+    runResets();
+    if (nextReset === null) return;
+    // Long waits are re-checked daily; browsers may also pause timers while a phone sleeps.
+    const timer = window.setTimeout(runResets, Math.min(Math.max(0, nextReset - Date.now()) + 250, 24 * 60 * 60 * 1000));
     return () => window.clearTimeout(timer);
-  }, [board]);
+  }, [nextReset, runResets]);
   useEffect(() => {
-    const check = () => { if (document.visibilityState === "visible") setBoard(previous => applyResets(previous, new Date()) ?? previous); };
-    const timer = window.setInterval(check, 30_000);
-    document.addEventListener("visibilitychange", check);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
-  }, []);
+    const timer = window.setInterval(runResets, 30_000);
+    const events = ["visibilitychange", "focus", "pageshow", "online"] as const;
+    events.forEach(name => (name === "visibilitychange" ? document : window).addEventListener(name, runResets));
+    return () => { window.clearInterval(timer); events.forEach(name => (name === "visibilitychange" ? document : window).removeEventListener(name, runResets)); };
+  }, [runResets]);
   const [helpOpen, setHelpOpen] = useState(false);
   // One stable updater for every dashboard, so unchanged tabs can skip re-rendering.
   const updateDashboard = useCallback((index: number, child: number | null, update: (state: DashboardState) => DashboardState) => setBoard(previous => ({
@@ -221,7 +228,10 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
   const onChange = useCallback((update: (state: DashboardState) => DashboardState) => onUpdate(index, child, update), [onUpdate, index, child]);
   const current = state ?? EMPTY_DASHBOARD;
   const zoom = current?.view?.zoom ?? 1;
-  const photos = useBackgroundPhotos({ photos: current?.photos ?? [], onChange: photos => onChange(previous => ({ ...previous, photos })) });
+  const view = current?.view ?? { zoom: 1, x: 0, y: 0 };
+  // Board position at roughly the middle of what's on screen, so inserted things appear in view.
+  const inView = () => typeof window === "undefined" ? { x: 300, y: 260 } : { x: (window.innerWidth * 0.45 - view.x) / view.zoom, y: (window.innerHeight * 0.3 - view.y) / view.zoom };
+  const photos = useBackgroundPhotos({ photos: current?.photos ?? [], onChange: photos => onChange(previous => ({ ...previous, photos })), place: inView });
   if (!current) return null;
   const { title, items } = current;
   const onTitleChange = (title: string) => onChange(previous => ({ ...previous, title }));
@@ -230,7 +240,20 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
     setItems((s) => s.map((it, j) => (j === i ? { ...it, ...p } : it)));
 
   return (
-    <DashboardView view={current.view ?? { zoom: 1, x: 0, y: 0 }} onChange={view => onChange(previous => ({ ...previous, view }))}>
+    <DashboardView view={view} onChange={view => onChange(previous => ({ ...previous, view }))} overlay={<>
+      <section className="pinned-progress glow-box space-y-1.5 p-2" aria-label="Main progress">
+        {items.map((it, i) => (
+          <MetricEditor key={i} metric={it} label={`Progress ${i + 1}`} onChange={change => update(i, change)} />
+        ))}
+      </section>
+      <div className="pinned-inserts" aria-label="Insert">
+        <PhotoOptions editor={photos} />
+        <InsertVideo editor={photos} />
+        <InsertGraph onInsert={() => onChange(previous => ({ ...previous, graphs: [...previous.graphs, newBarGraph(inView())] }))} />
+        <InsertProgress onInsert={() => onChange(previous => ({ ...previous, bars: [...(previous.bars ?? []), newProgressBox(inView())] }))} />
+        <InsertNote onInsert={() => onChange(previous => ({ ...previous, notes: [...(previous.notes ?? []), newNoteBox(inView())] }))} />
+      </div>
+    </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
       <BackgroundPhotos editor={photos} scale={zoom} />
       <header className="pointer-events-none relative z-10 flex flex-nowrap items-start justify-between gap-2">
@@ -249,21 +272,6 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
               className="col-start-1 row-start-1 w-0 min-w-full border-b border-foreground/40 bg-transparent px-1 py-1 text-sm font-semibold uppercase tracking-widest outline-none focus:border-foreground"
             />
           </span>
-        </div>
-        <div className="pointer-events-none flex shrink-0 flex-col-reverse items-stretch gap-1.5">
-        {/* Empty space around the insert buttons lets clicks through to pictures/videos behind it. */}
-        <div className="flex flex-col items-end gap-1.5 [&>*]:pointer-events-auto">
-          <PhotoOptions editor={photos} />
-          <InsertVideo editor={photos} />
-          <InsertGraph onInsert={() => onChange(previous => ({ ...previous, graphs: [...previous.graphs, newBarGraph()] }))} />
-          <InsertProgress onInsert={() => onChange(previous => ({ ...previous, bars: [...(previous.bars ?? []), newProgressBox()] }))} />
-          <InsertNote onInsert={() => onChange(previous => ({ ...previous, notes: [...(previous.notes ?? []), newNoteBox()] }))} />
-        </div>
-        <section className="pointer-events-auto glow-box w-64 max-w-[38vw] space-y-1.5 p-2">
-          {items.map((it, i) => (
-            <MetricEditor key={i} metric={it} label={`Progress ${i + 1}`} onChange={change => update(i, change)} />
-          ))}
-        </section>
         </div>
       </header>
 

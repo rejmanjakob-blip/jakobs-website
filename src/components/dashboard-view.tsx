@@ -7,7 +7,7 @@ const clampZoom = (z: number) => Math.max(0.25, Math.min(3, z));
 const INTERACTIVE = "button, input, textarea, a, .background-photo, .bar-graph, .floating-box, .glow-box, [contenteditable]";
 
 /** Pans and zooms an entire dashboard page; everything inside moves together. */
-export function DashboardView({ view, onChange, children }: { view: ViewState; onChange: (view: ViewState) => void; children: ReactNode }) {
+export function DashboardView({ view, onChange, children, overlay }: { view: ViewState; onChange: (view: ViewState) => void; children: ReactNode; overlay?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef({ view, onChange }); latest.current = { view, onChange };
   const drag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
@@ -40,6 +40,8 @@ export function DashboardView({ view, onChange, children }: { view: ViewState; o
     <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
       {children}
     </div>
+    {/* Pinned controls: stay on the right edge while the page pans and zooms. */}
+    {overlay && <div className="dashboard-overlay" data-no-subtab-prompt>{overlay}</div>}
     <div role="group" aria-label="Page zoom" className="zoom-controls absolute z-30 flex items-center gap-2 bg-background">
       <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Zoom out" disabled={view.zoom <= 0.25} onClick={() => center(view.zoom - 0.1)}><Minus /></Button>
       <output aria-label="Zoom level" className="w-10 text-center text-xs">{Math.round(view.zoom * 100)}%</output>

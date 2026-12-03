@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isDue, resetSchema, uncheckText } from "@/lib/reset-schedule";
+import { isDue, nextOccurrence, resetSchema, uncheckText } from "@/lib/reset-schedule";
 
 const metricFields = { boxMode: z.boolean().optional(), boxTotal: z.number().int().min(1).max(10000).optional(), boxFilled: z.array(z.boolean()).max(10000).optional() };
 const itemSchema = z.object({ label: z.string(), value: z.number().min(0).max(100), text: z.string(), ...metricFields });
@@ -173,4 +173,19 @@ export function applyResets(board: BoardState, now: Date): BoardState | null {
   };
   const dashboards = board.dashboards.map(resetDashboard);
   return changed ? { ...board, dashboards } : null;
+}
+
+/** The soonest upcoming scheduled reset across the whole board (null when there are no schedules). */
+export function nextResetTime(board: BoardState, now: Date): Date | null {
+  let soonest: Date | null = null;
+  const visit = (d: DashboardState & { subTabs?: DashboardState[] }) => {
+    for (const box of [...d.notes, ...d.bars]) {
+      if (!box.reset) continue;
+      const next = nextOccurrence(box.reset, now);
+      if (!soonest || next < soonest) soonest = next;
+    }
+    d.subTabs?.forEach(visit);
+  };
+  board.dashboards.forEach(visit);
+  return soonest;
 }

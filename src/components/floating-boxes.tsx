@@ -6,8 +6,8 @@ import { ResetScheduleButton } from "@/components/reset-schedule-button";
 import type { NoteBoxState, ProgressBoxState } from "@/lib/board-state";
 
 const startX = (width: number) => typeof window === "undefined" ? 40 : Math.max(0, (window.innerWidth - width) / 2);
-export function newProgressBox(): ProgressBoxState { return { id: crypto.randomUUID(), label: "Progress", value: 0, x: startX(220), y: 260, width: 220 }; }
-export function newNoteBox(): NoteBoxState { return { id: crypto.randomUUID(), label: "Note", text: "", x: startX(160), y: 260, width: 160, height: 160 }; }
+export function newProgressBox(at?: { x: number; y: number }): ProgressBoxState { return { id: crypto.randomUUID(), label: "Progress", value: 0, x: at ? at.x - 110 : startX(220), y: at?.y ?? 260, width: 220 }; }
+export function newNoteBox(at?: { x: number; y: number }): NoteBoxState { return { id: crypto.randomUUID(), label: "Note", text: "", x: at ? at.x - 80 : startX(160), y: at?.y ?? 260, width: 160, height: 160 }; }
 
 type Rect = { x: number; y: number; width: number; height?: number | undefined };
 
@@ -25,9 +25,12 @@ function useBoxGesture<T extends Rect>(box: T, onChange: (c: Partial<T>) => void
       // A box title that isn't being edited doubles as a grip: drag it to move the box, click it to edit.
       const field = e.target instanceof Element ? e.target.closest<HTMLInputElement | HTMLTextAreaElement>(".progress-title textarea, .box-title") : null;
       const grip = field !== null && field !== document.activeElement;
-      if (e.target !== e.currentTarget && !grip) return;
+      const handle = e.target instanceof Element && e.target.closest(".outer-resize") !== null;
+      if (e.target !== e.currentTarget && !grip && !handle) return;
       e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId);
-      const { h, v } = grip ? { h: 0, v: 0 } : edgeOf(e);
+      // Keep the box "selected" (focused) so its handles stay visible on touch screens.
+      if (!grip) e.currentTarget.focus({ preventScroll: true });
+      const { h, v } = handle ? { h: 1, v: 1 } : grip ? { h: 0, v: 0 } : edgeOf(e);
       g.current = { corner: h && v ? { x: h, y: v } : null, x: e.clientX, y: e.clientY, start: box, moved: false, field: grip ? field : null };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
@@ -113,18 +116,19 @@ const ProgressBox = memo(function ProgressBox({ box, n, scale, onChange, onRemov
   };
   const resizeBox = box.boxMode ? { ...box, height: box.height ?? (element.current?.getBoundingClientRect().height ?? 64 * scale) / scale } : box;
   const gesture = useBoxGesture(resizeBox, onChange, onRemove, scale, { w: box.boxMode ? minimumWidth() : 120, h: minimumHeight() });
-  return <div ref={element} role="group" aria-label={`Progress box ${n}`} data-box-mode={box.boxMode ? "" : undefined} className="floating-box glow-box space-y-1 p-3" style={{ left: box.x, top: box.y, width: box.width, ...(box.boxMode ? { minWidth: minimumWidth() } : {}), ...(box.boxMode && box.height !== undefined ? { height: box.height, minHeight: minimumHeight() } : {}) }} {...gesture}>
+  return <div ref={element} role="group" aria-label={`Progress box ${n}`} data-box-mode={box.boxMode ? "" : undefined} tabIndex={-1} className="floating-box glow-box space-y-1 p-3" style={{ left: box.x, top: box.y, width: box.width, ...(box.boxMode ? { minWidth: minimumWidth() } : {}), ...(box.boxMode && box.height !== undefined ? { height: box.height, minHeight: minimumHeight() } : {}) }} {...gesture}>
     {box.boxMode && <ResetScheduleButton value={box.reset} label={box.label || `Progress box ${n}`} onChange={reset => onChange({ reset })} />}
     <div className="inner-box relative h-full">
       <div className="h-full overflow-hidden" style={{ zoom: box.textScale ?? 1 }}><MetricEditor metric={box} label={`Progress box ${n}`} onChange={onChange} /></div>
       <InnerScaleGrip value={box.textScale ?? 1} label={`Progress box ${n}`} onChange={textScale => onChange({ textScale })} />
     </div>
+    <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
   </div>;
 }, sameBox);
 
 const NoteBox = memo(function NoteBox({ box, n, scale, onChange, onRemove }: { box: NoteBoxState; n: number; scale: number; onChange: (c: Partial<NoteBoxState>) => void; onRemove: () => void }) {
   const gesture = useBoxGesture(box, onChange, onRemove, scale, { w: 80, h: 60 });
-  return <div role="group" aria-label={`Paragraph box ${n}`} className="floating-box glow-box flex flex-col gap-1 p-3" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} {...gesture}>
+  return <div role="group" aria-label={`Paragraph box ${n}`} tabIndex={-1} className="floating-box glow-box flex flex-col gap-1 p-3" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} {...gesture}>
     <ResetScheduleButton value={box.reset} label={box.label || `Paragraph box ${n}`} onChange={reset => onChange({ reset })} />
     <input aria-label={`Paragraph box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })}
       style={{ fontSize: 8 * (box.textScale ?? 1) }} className="box-title bg-transparent text-[8px] font-semibold uppercase leading-tight outline-none" />
@@ -133,6 +137,7 @@ const NoteBox = memo(function NoteBox({ box, n, scale, onChange, onRemove }: { b
         className="glow-input h-full w-full min-h-0 resize-none p-1 text-[8px] leading-[1.15] tracking-tight" />
       <InnerScaleGrip value={box.textScale ?? 1} label={`Paragraph box ${n}`} onChange={textScale => onChange({ textScale })} />
     </div>
+    <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
   </div>;
 }, sameBox);
 

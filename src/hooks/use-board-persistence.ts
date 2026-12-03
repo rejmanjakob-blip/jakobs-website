@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { mergeBoards, type BoardState } from "@/lib/board-state";
+import { applyResets, mergeBoards, type BoardState } from "@/lib/board-state";
 import { lastSlot, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
 
 export type SaveStatus = "loading" | "saving" | "saved" | "error" | "conflict";
@@ -34,9 +34,12 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const merging = useRef(false);
 
   const applyLoaded = (target: number, loaded: { board: BoardState; version: number } | null) => {
-    if (loaded) { latest.current = loaded.board; restore.current(loaded.board); version.current = loaded.version; }
-    else version.current = 0;
-    saved.current = latest.current;
+    if (loaded) {
+      // Overdue scheduled resets are applied before the board is shown; autosave then stores them.
+      const board = applyResets(loaded.board, new Date()) ?? loaded.board;
+      latest.current = board; restore.current(board); version.current = loaded.version;
+      saved.current = loaded.board;
+    } else { version.current = 0; saved.current = latest.current; }
     conflict.current = false;
     activeSlot.current = target; setSlot(target); setStatus("saved"); setError("");
   };

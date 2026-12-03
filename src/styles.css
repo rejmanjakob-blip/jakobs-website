@@ -350,3 +350,30 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
   border: 1px solid var(--foreground); border-radius: 0; color-scheme: dark; }
 .reset-next { margin: 0; font-size: 12px; opacity: .85; }
 .reset-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Main progress bar and insert buttons are pinned to the right edge, outside the page's pan/zoom. */
+.dashboard-overlay { position: absolute; z-index: 25; top: 12px; right: max(16px, env(safe-area-inset-right)); bottom: 64px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; overflow: hidden; }
+.dashboard-overlay > * { pointer-events: auto; }
+.pinned-progress { width: 256px; max-width: 42vw; background: var(--background); }
+.pinned-inserts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.pinned-inserts > * { pointer-events: auto; }
+.pinned-inserts .photo-options, .pinned-inserts > button { width: 56px !important; max-width: 14vw !important; }
+@media (max-width: 767px) { .pinned-inserts .photo-options, .pinned-inserts > button { width: 44px !important; max-width: none !important; } .pinned-progress { max-width: 46vw; } }
+
+/* Outer box resize handle: a visible corner on the box's bottom-right, shown on hover or once the box is tapped.
+   On touch screens it has a large invisible hit area so a fingertip can grab it. */
+.floating-box:focus { outline: none; }
+.outer-resize { position: absolute; right: -7px; bottom: -7px; z-index: 4; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: var(--background); border: 1.5px solid var(--foreground); box-shadow: var(--glow); opacity: 0; transition: opacity 120ms; }
+.outer-resize::before { content: ""; position: absolute; inset: -6px; }
+.floating-box:hover > .outer-resize, .floating-box:focus-within > .outer-resize, .floating-box:focus > .outer-resize { opacity: 1; }
+@media (pointer: coarse) {
+  .outer-resize { width: 20px; height: 20px; right: -10px; bottom: -10px; }
+  .outer-resize::before { inset: -4px -14px -14px -4px; } /* grows outward, away from the inner text-size tick */
+  .floating-box:focus-within > .reset-button, .floating-box:focus > .reset-button { opacity: 1; }
+  .floating-box:focus-within .inner-scale-grip, .floating-box:focus .inner-scale-grip { opacity: 1; }
+  .inner-scale-grip::before { content: ""; position: absolute; inset: -14px 0 0 -14px; } /* grows inward */
+  .floating-box > .reset-button { width: 26px; height: 26px; top: -13px; right: -13px; }
+  .floating-box > .reset-button svg { width: 13px; height: 13px; }
+}

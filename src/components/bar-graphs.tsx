@@ -2,10 +2,10 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { BarGraphState } from "@/lib/board-state";
 
-export function newBarGraph(): BarGraphState {
+export function newBarGraph(at?: { x: number; y: number }): BarGraphState {
   const width = 260;
-  const x = typeof window === "undefined" ? 40 : Math.max(0, (window.innerWidth - width) / 2);
-  return { id: crypto.randomUUID(), xTitle: "", yTitle: "", values: [0, 0], x, y: 260, width, height: 240, mode: "percent", denominator: 1 };
+  const x = at ? at.x - width / 2 : typeof window === "undefined" ? 40 : Math.max(0, (window.innerWidth - width) / 2);
+  return { id: crypto.randomUUID(), xTitle: "", yTitle: "", values: [0, 0], x, y: at?.y ?? 260, width, height: 240, mode: "percent", denominator: 1 };
 }
 
 export function graphPercentage(y: number, top: number, height: number) {

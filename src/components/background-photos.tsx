@@ -8,7 +8,7 @@ export type Photo = { id: string; src: string; muted?: boolean | undefined; volu
 export type Crop = { top: number; right: number; bottom: number; left: number };
 const NO_CROP: Crop = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (photos: Photo[]) => void; centered?: boolean }) {
+export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (photos: Photo[]) => void; centered?: boolean; place?: () => { x: number; y: number } }) {
   const [localPhotos, setLocalPhotos] = useState<Photo[]>([]);
   const photos = controlled?.photos ?? localPhotos;
   const latest = useRef(photos);
@@ -39,7 +39,7 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
         const image = new Image();
         image.onload = () => {
           const width = Math.min(360, window.innerWidth * 0.6);
-          const photo: Photo = { id: crypto.randomUUID(), src, x: controlled?.centered ? -width / 2 : Math.max(0, (window.innerWidth - width) / 2), y: controlled?.centered ? -width / (image.naturalWidth / image.naturalHeight) / 2 : 240, width, ratio: image.naturalWidth / image.naturalHeight, rotation: 0, flipped: false };
+          const photo: Photo = { id: crypto.randomUUID(), src, x: controlled?.centered ? -width / 2 : controlled?.place ? controlled.place().x - width / 2 : Math.max(0, (window.innerWidth - width) / 2), y: controlled?.centered ? -width / (image.naturalWidth / image.naturalHeight) / 2 : (controlled?.place?.().y ?? 240), width, ratio: image.naturalWidth / image.naturalHeight, rotation: 0, flipped: false };
           setPhotos(list => [...list, photo]);
           select(photo.id);
         };
