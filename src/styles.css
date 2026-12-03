@@ -336,7 +336,10 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .floating-box > .reset-button svg { width: 10px; height: 10px; }
 .floating-box:hover > .reset-button, .floating-box:focus-within > .reset-button, .floating-box > .reset-button[data-active], .reset-button:focus-visible { opacity: 1; }
 .floating-box > .reset-button[data-active] { background: var(--foreground); color: var(--background); }
-@media (hover: none) { .floating-box > .reset-button { opacity: 0.7; } }
+.floating-box > .reset-button { pointer-events: none; }
+.floating-box:hover > .reset-button, .floating-box:focus-within > .reset-button, .floating-box > .reset-button[data-active], .reset-button:focus-visible { pointer-events: auto; }
+@media (hover: none) { .floating-box:hover > .reset-button:not([data-active]) { opacity: 0; pointer-events: none; }
+  .floating-box:focus-within > .reset-button, .floating-box:focus > .reset-button { opacity: 1; pointer-events: auto; } }
 .reset-backdrop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
 .reset-dialog { width: 300px; max-width: 100%; padding: 18px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
 .reset-dialog h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
@@ -377,3 +380,11 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
   .floating-box > .reset-button { width: 26px; height: 26px; top: -13px; right: -13px; }
   .floating-box > .reset-button svg { width: 13px; height: 13px; }
 }
+
+/* Pinned controls stay rock-solid while the page pans and zooms: each gets its own GPU layer above the
+   moving page (phones otherwise repaint them mid-move, which looks like flickering), with solid backgrounds. */
+.dashboard-overlay, .zoom-controls { transform: translateZ(0); -webkit-transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.board-navigation { z-index: 40; }
+.dashboard-overlay { z-index: 35; }
+.zoom-controls { z-index: 36 !important; padding: 4px; background: var(--background); }
+.pinned-inserts > *, .pinned-progress { background: var(--background); }
