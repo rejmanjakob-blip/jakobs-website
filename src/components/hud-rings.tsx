@@ -1,12 +1,12 @@
 /**
  * Three small glowing rings in the bottom-right corner, drawn in the style of the circular HUD pictures on
- * the board (segmented arcs, tick rings, blocky bands, crosshair ticks). They spin at two turns per minute,
- * four times that, and sixteen times the second. Pure CSS rotation, so it costs almost nothing to run.
+ * the board (segmented arcs, tick rings, blocky bands, crosshair ticks). They spin at four turns per minute,
+ * four times that, and eight times the second. Pure CSS rotation, so it costs almost nothing to run.
  */
 const RINGS = [
-  { name: "slow", seconds: 30 },      // 2 turns per minute
-  { name: "medium", seconds: 7.5 },   // 4× faster
-  { name: "fast", seconds: 0.46875 }, // 16× the second
+  { name: "slow", seconds: 15 },      // 4 turns per minute
+  { name: "medium", seconds: 3.75 },  // 4× faster
+  { name: "fast", seconds: 0.46875 }, // 8× the second
 ] as const;
 
 export function HudRings() {
