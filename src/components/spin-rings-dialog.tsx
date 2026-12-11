@@ -3,13 +3,13 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { SpinBand } from "@/lib/find-circle";
 
-/** Speed choices for one ring, as seconds per turn (0 = still). */
-const SPEEDS: [number, string][] = [[0, "Still"], [90, "Slow"], [45, "Medium"], [20, "Fast"], [8, "Faster"]];
+/** Speed choices for one ring, as seconds per turn (0 = still): Still, then levels 1 (slowest) to 6 (fastest). */
+const SPEEDS: [number, string][] = [[0, "Still"], [120, "1 (slowest)"], [90, "2"], [60, "3"], [40, "4"], [20, "5"], [8, "6 (fastest)"]];
 const nearest = (seconds: number) => SPEEDS.reduce((best, s) => Math.abs(s[0] - Math.abs(seconds)) < Math.abs(best[0] - Math.abs(seconds)) ? s : best)[0];
 
 /**
  * Panel listing the rings found inside a picture's circle, inner to outer. Each ring can stay still or
- * spin slow / medium / fast / faster, either way round.
+ * spin at speed 1 (slowest) to 6 (fastest), either way round.
  */
 export function SpinRingsDialog({ bands, onSave, onClose }: { bands: SpinBand[]; onSave: (bands: SpinBand[]) => void; onClose: () => void }) {
   const [draft, setDraft] = useState(bands);

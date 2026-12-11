@@ -7,7 +7,7 @@ export type SpinCircle = { cx: number; cy: number; r: number };
 export type SpinBand = { r0: number; r1: number; seconds: number }; // seconds: 0 = still, negative = turns the other way
 
 /** Speeds handed out to detected rings, inner to outer (cycled if there are more rings). */
-export const BAND_PATTERN = [0, 45, -70, 25, 0, -50, 90];
+export const BAND_PATTERN = [0, 40, -60, 20, 0, -40, 90]; // all on the 1–6 speed levels (seconds per turn)
 
 function load(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(null); image.src = src; });
