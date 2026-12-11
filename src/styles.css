@@ -449,3 +449,13 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .rings-dir { width: 32px; height: 32px; font-size: 16px; background: var(--background); color: var(--foreground); border: 1px solid var(--foreground); cursor: pointer; }
 .rings-dir[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 .rings-dir:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* Spin buttons that appear on a circle inside a picture when hovering it (or on every circle of a selected picture on touch screens). */
+.circle-controls { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.circle-control { position: absolute; display: flex; gap: 4px; pointer-events: auto; }
+.circle-control button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: 12px; line-height: 1;
+  background: var(--background); color: var(--foreground); border: 1px solid var(--foreground); box-shadow: var(--glow); cursor: pointer; white-space: nowrap; }
+.circle-control button.is-on { background: var(--foreground); color: var(--background); }
+.circle-control button span { font-size: 11px; }
+.circle-control button:disabled { opacity: 0.6; cursor: progress; }
+@media (pointer: coarse) { .circle-control button { height: 32px; padding: 0 10px; font-size: 14px; } }

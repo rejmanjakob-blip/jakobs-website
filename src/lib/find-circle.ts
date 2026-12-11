@@ -99,3 +99,69 @@ export function ringClip(x: number, y: number, r0: number, r1: number) {
   const circle = (r: number) => `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z`;
   return r0 <= 0.5 ? `path("${circle(r1)}")` : `path(evenodd, "${circle(r1)} ${circle(r0)}")`;
 }
+
+/**
+ * Finds every separate round shape in a picture (e.g. a sheet of eight HUD circles). Bright pixels are
+ * grouped into blobs (slightly thickened so the gaps between a circle's rings don't split it), overlapping
+ * blobs are merged, and roughly square blobs of a reasonable size are returned as circles.
+ * Results are cached per picture.
+ */
+const circlesCache = new Map<string, Promise<SpinCircle[]>>();
+export function findCircles(src: string): Promise<SpinCircle[]> {
+  let found = circlesCache.get(src);
+  if (!found) { found = detectCircles(src); circlesCache.set(src, found); }
+  return found;
+}
+
+async function detectCircles(src: string): Promise<SpinCircle[]> {
+  const image = await load(src);
+  const px = image && pixels(image, 360);
+  if (!px) return [];
+  const { w, h, data } = px;
+  let border = 0, count = 0;
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
+  const threshold = border / count + 45;
+  const bright = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) bright[p] = (data[p * 4]! + data[p * 4 + 1]! + data[p * 4 + 2]!) / 3 > threshold ? 1 : 0;
+  // Thicken bright areas a little so broken arcs join (rings of one circle merge anyway: their boxes overlap).
+  const k = Math.max(1, Math.round(Math.max(w, h) * 0.006));
+  const rows = new Uint8Array(w * h), grown = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) { let run = -1e9; for (let x = 0; x < w; x++) { if (bright[y * w + x]) run = x; if (x - run <= k) rows[y * w + x] = 1; } run = 1e9; for (let x = w - 1; x >= 0; x--) { if (bright[y * w + x]) run = x; if (run - x <= k) rows[y * w + x] = 1; } }
+  for (let x = 0; x < w; x++) { let run = -1e9; for (let y = 0; y < h; y++) { if (rows[y * w + x]) run = y; if (y - run <= k) grown[y * w + x] = 1; } run = 1e9; for (let y = h - 1; y >= 0; y--) { if (rows[y * w + x]) run = y; if (run - y <= k) grown[y * w + x] = 1; } }
+  // Label blobs; each blob's box covers only its truly bright pixels.
+  const label = new Int32Array(w * h).fill(-1);
+  const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  const stack: number[] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (!grown[start] || label[start] !== -1) continue;
+    const id = boxes.length, box = { x0: w, y0: h, x1: -1, y1: -1 };
+    label[start] = id; stack.push(start);
+    while (stack.length) {
+      const p = stack.pop()!, x = p % w, y = (p - x) / w;
+      if (bright[p]) { if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x; if (y < box.y0) box.y0 = y; if (y > box.y1) box.y1 = y; }
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) {
+        if (q >= 0 && grown[q] && label[q] === -1) { label[q] = id; stack.push(q); }
+      }
+    }
+    if (box.x1 >= 0) boxes.push(box);
+  }
+  // Merge boxes that overlap (pieces of the same circle).
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
+      const A = boxes[a]!, B = boxes[b]!;
+      if (A.x0 <= B.x1 && B.x0 <= A.x1 && A.y0 <= B.y1 && B.y0 <= A.y1) {
+        boxes[a] = { x0: Math.min(A.x0, B.x0), y0: Math.min(A.y0, B.y0), x1: Math.max(A.x1, B.x1), y1: Math.max(A.y1, B.y1) };
+        boxes.splice(b, 1); merged = true; break outer;
+      }
+    }
+  }
+  const minSide = Math.min(w, h) * 0.12;
+  return boxes
+    .map(b => ({ bw: b.x1 - b.x0 + 1, bh: b.y1 - b.y0 + 1, b }))
+    .filter(({ bw, bh }) => Math.max(bw, bh) >= minSide && bw / bh > 0.7 && bw / bh < 1.4)
+    .map(({ bw, bh, b }) => ({ cx: (b.x0 + b.x1 + 1) / 2 / w, cy: (b.y0 + b.y1 + 1) / 2 / h, r: (Math.max(bw, bh) / 2 + 1.5) / w }))
+    .sort((p, q) => p.cy - q.cy || p.cx - q.cx);
+}
