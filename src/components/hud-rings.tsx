@@ -3,7 +3,8 @@
  * the board (segmented arcs, tick rings, blocky bands, crosshair ticks). Each spins at its own speed (seconds per turn below).
  * Pure CSS rotation, so it costs almost nothing to run.
  */
-// The fastest ring keeps 0.46875 s per turn; every other ring spins twice as fast as that (0.234375 s).
+// Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
+// ring 8 twice as fast (0.1171875 s).
 const FASTEST = 0.46875;
 const RINGS = [
   { name: "one", seconds: FASTEST / 2 },
@@ -11,9 +12,9 @@ const RINGS = [
   { name: "three", seconds: FASTEST },
   { name: "four", seconds: FASTEST / 2 },
   { name: "five", seconds: FASTEST / 2 },
-  { name: "six", seconds: FASTEST / 2 },
+  { name: "six", seconds: (FASTEST / 2) * 6 / 5 }, // 5/6 the speed of the others
   { name: "seven", seconds: FASTEST / 2 },
-  { name: "eight", seconds: FASTEST / 2 },
+  { name: "eight", seconds: FASTEST / 4 },          // twice as fast as the others
 ] as const;
 
 export function HudRings() {
