@@ -436,3 +436,7 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .board-navigation > *, .board-tabs > * { pointer-events: auto; }
 .board-tabs { pointer-events: none; }
 .zoom-controls { background: transparent !important; }
+
+/* Spinning cut-out of a round shape inside a picture (picture tools ◎). */
+.photo-spin { animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; pointer-events: none; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .photo-spin { animation-duration: 240s !important; } }

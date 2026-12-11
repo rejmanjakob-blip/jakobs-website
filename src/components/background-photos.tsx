@@ -3,8 +3,9 @@ import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
+import { findCircle } from "@/lib/find-circle";
 
-export type Photo = { id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
+export type Photo = { spin?: { cx: number; cy: number; r: number; seconds: number } | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
 export type Crop = { top: number; right: number; bottom: number; left: number };
 const NO_CROP: Crop = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -175,12 +176,20 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
         else taps.current = { id: photo.id, times: recent };
       }} onPointerCancel={() => { endHold(); gesture.current = null; taps.current = null; }}>
       {(() => { const c = photo.crop ?? NO_CROP; const fw = photo.width / (1 - c.left - c.right); const fh = photo.width / photo.ratio / (1 - c.top - c.bottom);
-        return <div className={`photo-crop ${photo.flipped ? "photo-flipped" : ""}`}>{photo.video ? <BoardVideo path={photo.src} sound={photo} selected={editor.selected === photo.id} onSound={changes => editor.update(photo.id, changes)} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none", objectFit: "cover" }} /> : <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />}</div>; })()}
+        return <div className={`photo-crop ${photo.flipped ? "photo-flipped" : ""}`}>{photo.video ? <BoardVideo path={photo.src} sound={photo} selected={editor.selected === photo.id} onSound={changes => editor.update(photo.id, changes)} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none", objectFit: "cover" }} /> : <>
+          <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />
+          {/* Spinning cut-out: the same picture clipped to its circle, rotating around the circle's centre. */}
+          {photo.spin && <img src={photo.src} alt="" aria-hidden="true" draggable={false} className="photo-spin" style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none",
+            clipPath: `circle(${photo.spin.r * fw}px at ${photo.spin.cx * fw}px ${photo.spin.cy * fh}px)`, transformOrigin: `${photo.spin.cx * fw}px ${photo.spin.cy * fh}px`, animationDuration: `${photo.spin.seconds}s` }} />}
+        </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}
     </div>)}
     {selectedPhoto && <div className="photo-options photo-toolbar" role="toolbar" aria-label="Picture tools" style={{ left: selectedPhoto.x, top: selectedPhoto.y - 26 }} onPointerDown={e => e.stopPropagation()}>
       <button type="button" aria-label="Rotate" title="Rotate" onClick={() => editor.update(selectedPhoto.id, { rotation: (selectedPhoto.rotation + 90) % 360 })}>⟳</button>
       <button type="button" aria-label="Flip" title="Flip" onClick={() => editor.update(selectedPhoto.id, { flipped: !selectedPhoto.flipped })}>⇋</button>
+      {!selectedPhoto.video && <button type="button" aria-label={selectedPhoto.spin ? "Stop spinning" : "Spin the circle"} title={selectedPhoto.spin ? "Stop the circle spinning" : "Spin: cut out the round shape in this picture and slowly rotate it"}
+        aria-pressed={!!selectedPhoto.spin} className={selectedPhoto.spin ? "is-on" : ""}
+        onClick={() => { const photo = selectedPhoto; if (photo.spin) editor.update(photo.id, { spin: undefined }); else void findCircle(photo.src).then(circle => editor.update(photo.id, { spin: { ...circle, seconds: 60 } })); }}>◎</button>}
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
     </div>}
   </div>

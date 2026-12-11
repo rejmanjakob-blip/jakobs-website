@@ -363,7 +363,7 @@ const HELP: [string, string][] = [
   ["Sub tabs", "Click an open tab to see its sub tabs and + sub tab. Drag them up or down to reorder; hold one for 3 seconds to delete it."],
   ["Add things", "The square buttons on the right of a dashboard add pictures, videos, a bar graph, a progress bar or a note."],
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
-  ["Pictures", "Click a picture for rotate, flip and cut options. Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
+  ["Pictures", "Click a picture for rotate, spin (◎ cuts out the round shape and slowly rotates it), flip and cut options. Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
   ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
   ["Checklists", "In a note, tap a line 3 times to turn it into a checkbox. Enter adds the next one; Enter twice stops."],
   ["Progress", "Hold a progress bar for 4 seconds to switch between a bar and checkboxes."],
