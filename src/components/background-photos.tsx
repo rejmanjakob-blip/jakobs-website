@@ -3,9 +3,10 @@ import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
-import { findCircle } from "@/lib/find-circle";
+import { findCircle, findRings, ringClip } from "@/lib/find-circle";
+import { SpinRingsDialog } from "@/components/spin-rings-dialog";
 
-export type Photo = { spin?: { cx: number; cy: number; r: number; seconds: number } | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
+export type Photo = { spin?: { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined } | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
 export type Crop = { top: number; right: number; bottom: number; left: number };
 const NO_CROP: Crop = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -98,6 +99,8 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
   const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean } | null>(null);
   const taps = useRef<{ id: string; times: number[] } | null>(null);
   const [cutting, setCutting] = useState<string | null>(null);
+  const [ringsFor, setRingsFor] = useState<string | null>(null);
+  const ringsPhoto = editor.photos.find(p => p.id === ringsFor && p.spin);
   const hold = useRef<number | null>(null);
   const endHold = () => { if (hold.current) window.clearTimeout(hold.current); hold.current = null; };
   const selectedPhoto = editor.photos.find(p => p.id === editor.selected);
@@ -179,8 +182,11 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
         return <div className={`photo-crop ${photo.flipped ? "photo-flipped" : ""}`}>{photo.video ? <BoardVideo path={photo.src} sound={photo} selected={editor.selected === photo.id} onSound={changes => editor.update(photo.id, changes)} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none", objectFit: "cover" }} /> : <>
           <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />
           {/* Spinning cut-out: the same picture clipped to its circle, rotating around the circle's centre. */}
-          {photo.spin && <img src={photo.src} alt="" aria-hidden="true" draggable={false} className="photo-spin" style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none",
-            clipPath: `circle(${photo.spin.r * fw}px at ${photo.spin.cx * fw}px ${photo.spin.cy * fh}px)`, transformOrigin: `${photo.spin.cx * fw}px ${photo.spin.cy * fh}px`, animationDuration: `${photo.spin.seconds}s` }} />}
+          {photo.spin && (photo.spin.bands ?? [{ r0: 0, r1: photo.spin.r, seconds: photo.spin.seconds }]).filter(band => band.seconds !== 0).map((band, k) => {
+            const spin = photo.spin!, x = spin.cx * fw, y = spin.cy * fh;
+            return <img key={k} src={photo.src} alt="" aria-hidden="true" draggable={false} className="photo-spin" style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none",
+              clipPath: ringClip(x, y, band.r0 * fw, band.r1 * fw), transformOrigin: `${x}px ${y}px`, animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }} />;
+          })}
         </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}
     </div>)}
@@ -189,9 +195,12 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
       <button type="button" aria-label="Flip" title="Flip" onClick={() => editor.update(selectedPhoto.id, { flipped: !selectedPhoto.flipped })}>⇋</button>
       {!selectedPhoto.video && <button type="button" aria-label={selectedPhoto.spin ? "Stop spinning" : "Spin the circle"} title={selectedPhoto.spin ? "Stop the circle spinning" : "Spin: cut out the round shape in this picture and slowly rotate it"}
         aria-pressed={!!selectedPhoto.spin} className={selectedPhoto.spin ? "is-on" : ""}
-        onClick={() => { const photo = selectedPhoto; if (photo.spin) editor.update(photo.id, { spin: undefined }); else void findCircle(photo.src).then(circle => editor.update(photo.id, { spin: { ...circle, seconds: 60 } })); }}>◎</button>}
+        onClick={() => { const photo = selectedPhoto; if (photo.spin) editor.update(photo.id, { spin: undefined }); else void findCircle(photo.src).then(async circle => editor.update(photo.id, { spin: { ...circle, seconds: 60, bands: await findRings(photo.src, circle) } })); }}>◎</button>}
+      {selectedPhoto.spin && <button type="button" aria-label="Ring speeds" title="Choose which rings stay still and how fast each one spins" onClick={() => setRingsFor(selectedPhoto.id)}>⚙</button>}
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
     </div>}
+    {ringsPhoto?.spin && <SpinRingsDialog bands={ringsPhoto.spin.bands ?? [{ r0: 0, r1: ringsPhoto.spin.r, seconds: ringsPhoto.spin.seconds }]}
+      onClose={() => setRingsFor(null)} onSave={bands => { editor.update(ringsPhoto.id, { spin: { ...ringsPhoto.spin!, bands } }); setRingsFor(null); }} />}
   </div>
   </>;
 }

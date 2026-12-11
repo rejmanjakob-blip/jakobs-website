@@ -440,3 +440,12 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 /* Spinning cut-out of a round shape inside a picture (picture tools ◎). */
 .photo-spin { animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; pointer-events: none; will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .photo-spin { animation-duration: 240s !important; } }
+
+/* Ring speed panel for spinning pictures. */
+.rings-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.rings-row { display: flex; align-items: center; gap: 8px; }
+.rings-name { flex: 1; font-size: 12px; }
+.rings-row select { padding: 5px 6px; font: inherit; font-size: 16px; color: var(--foreground); background: var(--background); border: 1px solid var(--foreground); border-radius: 0; color-scheme: dark; }
+.rings-dir { width: 32px; height: 32px; font-size: 16px; background: var(--background); color: var(--foreground); border: 1px solid var(--foreground); cursor: pointer; }
+.rings-dir[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
+.rings-dir:disabled { opacity: 0.35; cursor: not-allowed; }

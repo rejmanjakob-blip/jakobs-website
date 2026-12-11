@@ -1,40 +1,101 @@
 /**
- * Finds the main round shape in a picture so it can be cut out and spun.
- * Looks at the bright (non-background) pixels, takes their bounding box and returns a circle around it,
- * as fractions of the image's width/height. Falls back to a centered circle if nothing stands out.
+ * Finds the main round shape in a picture so it can be cut out and spun, and splits it into its separate
+ * rings (bright bands with darker gaps between them) so each ring can stay still or spin at its own speed.
+ * Circle values are fractions of the image (cx of width, cy of height, radii of width).
  */
 export type SpinCircle = { cx: number; cy: number; r: number };
+export type SpinBand = { r0: number; r1: number; seconds: number }; // seconds: 0 = still, negative = turns the other way
 
-export function findCircle(src: string): Promise<SpinCircle> {
-  return new Promise(resolve => {
-    const fallback = (ratio: number) => resolve({ cx: 0.5, cy: 0.5, r: Math.min(1, 1 / ratio) * 0.48 });
-    const image = new Image();
-    image.onerror = () => fallback(1);
-    image.onload = () => {
-      const scale = Math.min(1, 320 / Math.max(image.naturalWidth, image.naturalHeight));
-      const w = Math.max(1, Math.round(image.naturalWidth * scale)), h = Math.max(1, Math.round(image.naturalHeight * scale));
-      const ratio = w / h;
-      const canvas = document.createElement("canvas");
-      canvas.width = w; canvas.height = h;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return fallback(ratio);
-      ctx.drawImage(image, 0, 0, w, h);
-      const { data } = ctx.getImageData(0, 0, w, h);
-      // Background brightness = average of the border pixels; "bright" = clearly above it.
-      let border = 0, count = 0;
-      for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
-      for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
-      const threshold = border / count + 45;
-      let minX = w, minY = h, maxX = -1, maxY = -1;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        if ((data[i]! + data[i + 1]! + data[i + 2]!) / 3 > threshold) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-      }
-      if (maxX < 0 || maxX - minX < w * 0.1 || maxY - minY < h * 0.1) return fallback(ratio);
-      const cx = (minX + maxX + 1) / 2, cy = (minY + maxY + 1) / 2;
-      const radius = Math.max(maxX - minX + 1, maxY - minY + 1) / 2 + 1.5;
-      resolve({ cx: cx / w, cy: cy / h, r: radius / w });
-    };
-    image.src = src;
-  });
+/** Speeds handed out to detected rings, inner to outer (cycled if there are more rings). */
+export const BAND_PATTERN = [0, 45, -70, 25, 0, -50, 90];
+
+function load(src: string): Promise<HTMLImageElement | null> {
+  return new Promise(resolve => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(null); image.src = src; });
+}
+
+function pixels(image: HTMLImageElement, maxSide: number) {
+  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+  const w = Math.max(1, Math.round(image.naturalWidth * scale)), h = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, w, h);
+  return { w, h, data: ctx.getImageData(0, 0, w, h).data };
+}
+
+export async function findCircle(src: string): Promise<SpinCircle> {
+  const image = await load(src);
+  const px = image && pixels(image, 320);
+  if (!px) return { cx: 0.5, cy: 0.5, r: 0.48 };
+  const { w, h, data } = px;
+  const fallback = { cx: 0.5, cy: 0.5, r: Math.min(1, h / w) * 0.48 };
+  // Background brightness = average of the border pixels; "bright" = clearly above it.
+  let border = 0, count = 0;
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
+  const threshold = border / count + 45;
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if ((data[i]! + data[i + 1]! + data[i + 2]!) / 3 > threshold) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  }
+  if (maxX < 0 || maxX - minX < w * 0.1 || maxY - minY < h * 0.1) return fallback;
+  const cx = (minX + maxX + 1) / 2, cy = (minY + maxY + 1) / 2;
+  const radius = Math.max(maxX - minX + 1, maxY - minY + 1) / 2 + 1.5;
+  return { cx: cx / w, cy: cy / h, r: radius / w };
+}
+
+/**
+ * Splits the circle into rings: averages brightness at each distance from the centre, treats dark stretches
+ * as gaps, and cuts each gap in the middle. Rings thinner than ~3% of the radius are merged into a neighbour.
+ */
+export async function findRings(src: string, circle: SpinCircle): Promise<SpinBand[]> {
+  const whole = [{ r0: 0, r1: circle.r, seconds: 60 }];
+  const image = await load(src);
+  const px = image && pixels(image, 900);
+  if (!px) return whole;
+  const { w, h, data } = px;
+  const cx = circle.cx * w, cy = circle.cy * h, R = circle.r * w;
+  const bins = Math.max(8, Math.ceil(R));
+  const sum = new Array<number>(bins).fill(0), cnt = new Array<number>(bins).fill(0);
+  for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(h, Math.ceil(cy + R)); y++) {
+    for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(w, Math.ceil(cx + R)); x++) {
+      const r = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      if (r >= R) continue;
+      const i = (y * w + x) * 4, b = Math.min(bins - 1, Math.floor(r / R * bins));
+      sum[b]! += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; cnt[b]!++;
+    }
+  }
+  const profile = sum.map((s, i) => s / (cnt[i] || 1));
+  const peak = Math.max(...profile);
+  if (peak <= 0) return whole;
+  const dark = profile.map(v => v < peak * 0.12);
+  // Cut points: the middle of every dark run that has bright on both sides.
+  const cuts: number[] = [];
+  for (let i = 0; i < bins; i++) {
+    if (!dark[i]) continue;
+    let j = i; while (j + 1 < bins && dark[j + 1]) j++;
+    if (i > 0 && j < bins - 1) cuts.push((i + j + 1) / 2);
+    i = j;
+  }
+  const edges = [0, ...cuts, bins];
+  const minWidth = bins * 0.03;
+  const merged: number[] = [0];
+  for (let k = 1; k < edges.length; k++) {
+    if (edges[k]! - merged[merged.length - 1]! < minWidth && k < edges.length - 1) continue;
+    merged.push(edges[k]!);
+  }
+  if (merged.length < 3) return whole;
+  return merged.slice(1).map((edge, k) => ({
+    r0: (merged[k]! / bins) * circle.r,
+    r1: (edge / bins) * circle.r,
+    seconds: BAND_PATTERN[k % BAND_PATTERN.length]!,
+  }));
+}
+
+/** CSS clip path for a ring (annulus) between radii r0 and r1, centred at (x, y), all in pixels. */
+export function ringClip(x: number, y: number, r0: number, r1: number) {
+  const circle = (r: number) => `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0 Z`;
+  return r0 <= 0.5 ? `path("${circle(r1)}")` : `path(evenodd, "${circle(r1)} ${circle(r0)}")`;
 }
