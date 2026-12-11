@@ -3,19 +3,21 @@ import { useEffect, useRef } from "react";
 /**
  * Eight small glowing rings drawn in the style of the circular HUD pictures on the board (segmented arcs,
  * tick rings, blocky bands, crosshair ticks). They sit in a row just left of the zoom buttons.
- * Each spins at its own speed; rings 1, 3, 5 and 6 "breathe", easing between their base speed and twice it.
+ * Each spins at its own speed; rings 1, 3, 5 and 6 "breathe", easing up to twice their base speed and back down
+ * (rings 1 and 3 dip to half their base speed at the slow end, rings 5 and 6 to their base speed).
  * CSS rotation plus a light playback-rate nudge each frame, so it costs almost nothing to run.
  */
 // Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
-// ring 8 twice as fast (0.1171875 s). "breathe" is the seconds for one slow-fast-slow cycle (0 = steady).
+// ring 8 twice as fast (0.1171875 s). "breathe" is the seconds for one slow-fast-slow cycle (0 = steady);
+// breathing rings swing between "slowest" × and 2 × their base speed.
 const FASTEST = 0.46875;
 const RINGS = [
-  { name: "one", seconds: FASTEST / 2, breathe: 3.2 },
+  { name: "one", seconds: FASTEST / 2, breathe: 3.2, slowest: 0.5 },
   { name: "two", seconds: FASTEST / 2, breathe: 0 },
-  { name: "three", seconds: FASTEST, breathe: 4.6 },
+  { name: "three", seconds: FASTEST, breathe: 4.6, slowest: 0.5 },
   { name: "four", seconds: FASTEST / 2, breathe: 0 },
-  { name: "five", seconds: FASTEST / 2, breathe: 2.7 },
-  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9 }, // 5/6 the speed of the others
+  { name: "five", seconds: FASTEST / 2, breathe: 2.7, slowest: 1 },
+  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9, slowest: 1 }, // 5/6 the speed of the others
   { name: "seven", seconds: FASTEST / 2, breathe: 0 },
   { name: "eight", seconds: FASTEST / 4, breathe: 0 },          // twice as fast as the others
 ] as const;
@@ -37,12 +39,14 @@ export function HudRings() {
       el.style.opacity = "1";
     };
     const tick = (now: number) => {
-      // Breathing rings: playback rate eases smoothly between 1× and 2× of their base speed.
+      // Breathing rings: playback rate eases smoothly between their slowest multiple and 2× their base speed.
       el.querySelectorAll<SVGSVGElement>(".hud-ring").forEach((ring, i) => {
-        const period = RINGS[i]?.breathe ?? 0;
-        if (!period) return;
+        const spec = RINGS[i];
+        const period = spec?.breathe ?? 0;
+        if (!spec || !period) return;
+        const low = "slowest" in spec ? spec.slowest : 1, high = 2;
         const animation = ring.getAnimations?.()[0];
-        if (animation) animation.playbackRate = 1.5 + 0.5 * Math.sin((now / 1000) * (2 * Math.PI / period) + i);
+        if (animation) animation.playbackRate = (low + high) / 2 + ((high - low) / 2) * Math.sin((now / 1000) * (2 * Math.PI / period) + i);
       });
       if (now - lastPlace > 400) { lastPlace = now; place(); }
       frame = requestAnimationFrame(tick);
