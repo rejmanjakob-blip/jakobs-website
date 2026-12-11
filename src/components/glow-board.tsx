@@ -10,7 +10,8 @@ import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
 import { MetricEditor, type MetricState } from "@/components/metric-editor";
-import { FloatingBoxes, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
+import { FloatingBoxes, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
+import { newLedgerBox } from "@/components/ledger-box";
 import { DashboardView } from "@/components/dashboard-view";
 import { HudRings } from "@/components/hud-rings";
 import { GlitchMark } from "@/components/glitch-mark";
@@ -267,6 +268,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
         <InsertGraph onInsert={() => onChange(previous => ({ ...previous, graphs: [...previous.graphs, newBarGraph(inView())] }))} />
         <InsertProgress onInsert={() => onChange(previous => ({ ...previous, bars: [...(previous.bars ?? []), newProgressBox(inView())] }))} />
         <InsertNote onInsert={() => onChange(previous => ({ ...previous, notes: [...(previous.notes ?? []), newNoteBox(inView())] }))} />
+        <InsertLedger onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLedgerBox(inView())] }))} />
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
@@ -292,8 +294,9 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
 
       <div className="pointer-events-none flex-1 min-h-12" />
       {current.graphs.length > 0 && <BarGraphs scale={zoom} graphs={current.graphs} onChange={graphs => onChange(previous => ({ ...previous, graphs }))} />}
-      <FloatingBoxes bars={current.bars ?? []} notes={current.notes ?? []} scale={zoom}
-        onBars={u => onChange(previous => ({ ...previous, bars: u(previous.bars ?? []) }))} onNotes={u => onChange(previous => ({ ...previous, notes: u(previous.notes ?? []) }))} />
+      <FloatingBoxes bars={current.bars ?? []} notes={current.notes ?? []} ledgers={current.ledgers ?? []} scale={zoom}
+        onBars={u => onChange(previous => ({ ...previous, bars: u(previous.bars ?? []) }))} onNotes={u => onChange(previous => ({ ...previous, notes: u(previous.notes ?? []) }))}
+        onLedgers={u => onChange(previous => ({ ...previous, ledgers: u(previous.ledgers ?? []) }))} />
     </main>
     </DashboardView>
   );
@@ -365,6 +368,8 @@ const HELP: [string, string][] = [
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
   ["Pictures", "Click a picture for rotate, flip and cut options. Hover a circle inside a picture (or tap the picture on a phone) and press ◎ Spin to make it rotate, ⚙ to set each ring still or to a speed from 1 (slowest) to 6 (fastest), ◎ Stop to stop it. Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
   ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
+  ["Dashboard boxes", "The last insert button adds a dashboard box: a title plus lines with their own code (A1.1) and amount ($150/m) fields. Tap the dot on a line to highlight it, + line adds one, × removes one; amounts are totalled at the bottom."],
+  ["Titles", "Hover a note or dashboard box and press the small lines button on its top-left corner to center its title (press again to align left)."],
   ["Checklists", "In a note, tap a line 3 times to turn it into a checkbox. Enter adds the next one; Enter twice stops."],
   ["Progress", "Hold a progress bar for 4 seconds to switch between a bar and checkboxes."],
   ["Auto-uncheck", "Hover or tap a note or checkbox box and press the round ↻ on its top-right corner. Choose every day, every 7 days (pick the weekday) or every 30 days (pick the start date), and a time. A filled ↻ means a schedule is on."],

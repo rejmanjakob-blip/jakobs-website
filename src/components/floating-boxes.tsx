@@ -5,7 +5,8 @@ import { ChecklistParagraph } from "@/components/checklist-paragraph";
 import { MetricEditor } from "@/components/metric-editor";
 import { ResetScheduleButton } from "@/components/reset-schedule-button";
 import { findLinks, openLink } from "@/lib/links";
-import type { NoteBoxState, ProgressBoxState } from "@/lib/board-state";
+import type { LedgerBoxState, NoteBoxState, ProgressBoxState } from "@/lib/board-state";
+import { LedgerBox, TitleAlignButton } from "@/components/ledger-box";
 
 const startX = (width: number) => typeof window === "undefined" ? 40 : Math.max(0, (window.innerWidth - width) / 2);
 export function newProgressBox(at?: { x: number; y: number }): ProgressBoxState { return { id: crypto.randomUUID(), label: "Progress", value: 0, x: at ? at.x - 110 : startX(220), y: at?.y ?? 260, width: 220 }; }
@@ -132,8 +133,9 @@ const NoteBox = memo(function NoteBox({ box, n, scale, onChange, onRemove }: { b
   const gesture = useBoxGesture(box, onChange, onRemove, scale, { w: 80, h: 60 });
   return <div role="group" aria-label={`Paragraph box ${n}`} tabIndex={-1} className="floating-box glow-box flex flex-col gap-1 p-3" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} {...gesture}>
     <ResetScheduleButton value={box.reset} label={box.label || `Paragraph box ${n}`} onChange={reset => onChange({ reset })} />
+    <TitleAlignButton centered={box.centered === true} label={box.label || `Paragraph box ${n}`} onToggle={() => onChange({ centered: !box.centered })} />
     <input aria-label={`Paragraph box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })}
-      style={{ fontSize: 8 * (box.textScale ?? 1) }} className="box-title bg-transparent text-[8px] font-semibold uppercase leading-tight outline-none" />
+      style={{ fontSize: 8 * (box.textScale ?? 1), textAlign: box.centered ? "center" : "left" }} className="box-title bg-transparent text-[8px] font-semibold uppercase leading-tight outline-none" />
     <div className="inner-box relative flex min-h-0 flex-1">
       <ChecklistParagraph value={box.text} label={`${box.label} paragraph`} onChange={text => onChange({ text })} style={{ fontSize: 8 * (box.textScale ?? 1) }}
         className="glow-input h-full w-full min-h-0 resize-none p-1 text-[8px] leading-[1.15] tracking-tight" />
@@ -143,6 +145,18 @@ const NoteBox = memo(function NoteBox({ box, n, scale, onChange, onRemove }: { b
     <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
   </div>;
 }, sameBox);
+
+const LedgerItem = memo(function LedgerItem({ box, n, scale, onChange, onRemove }: { box: LedgerBoxState; n: number; scale: number; onChange: (c: Partial<LedgerBoxState>) => void; onRemove: () => void }) {
+  const gesture = useBoxGesture(box, onChange, onRemove, scale, { w: 120, h: 60 });
+  return <LedgerBox box={box} n={n} gesture={gesture} onChange={onChange} />;
+}, sameBox);
+
+export function InsertLedger({ onInsert }: { onInsert: () => void }) {
+  return <Button variant="outline" aria-label="Insert dashboard box" title="Insert dashboard box (lines of codes and amounts)" onClick={onInsert}
+    className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1">
+    <span className="ledger-symbol" aria-hidden="true"><span /><span /><span /></span>
+  </Button>;
+}
 
 /** Web addresses in a note become small buttons under it that open the page in a new tab. */
 function NoteLinks({ text }: { text: string }) {
@@ -162,10 +176,12 @@ function sameBox(a: { box: unknown; n: number; scale: number }, b: { box: unknow
   return a.box === b.box && a.n === b.n && a.scale === b.scale;
 }
 
-export function FloatingBoxes({ bars, notes, scale, onBars, onNotes }: { bars: ProgressBoxState[]; notes: NoteBoxState[]; scale: number; onBars: (u: (b: ProgressBoxState[]) => ProgressBoxState[]) => void; onNotes: (u: (n: NoteBoxState[]) => NoteBoxState[]) => void }) {
-  if (!bars.length && !notes.length) return null;
+export function FloatingBoxes({ bars, notes, ledgers = [], scale, onBars, onNotes, onLedgers }: { bars: ProgressBoxState[]; notes: NoteBoxState[]; ledgers?: LedgerBoxState[]; scale: number;
+  onBars: (u: (b: ProgressBoxState[]) => ProgressBoxState[]) => void; onNotes: (u: (n: NoteBoxState[]) => NoteBoxState[]) => void; onLedgers?: (u: (l: LedgerBoxState[]) => LedgerBoxState[]) => void }) {
+  if (!bars.length && !notes.length && !ledgers.length) return null;
   return <section className="bar-graphs" aria-label="Inserted boxes">
     {bars.map((b, i) => <ProgressBox key={b.id} box={b} n={i + 1} scale={scale} onRemove={() => onBars(l => l.filter(x => x.id !== b.id))} onChange={c => onBars(l => l.map(x => x.id === b.id ? { ...x, ...c } : x))} />)}
     {notes.map((b, i) => <NoteBox key={b.id} box={b} n={i + 1} scale={scale} onRemove={() => onNotes(l => l.filter(x => x.id !== b.id))} onChange={c => onNotes(l => l.map(x => x.id === b.id ? { ...x, ...c } : x))} />)}
+    {onLedgers && ledgers.map((b, i) => <LedgerItem key={b.id} box={b} n={i + 1} scale={scale} onRemove={() => onLedgers(l => l.filter(x => x.id !== b.id))} onChange={c => onLedgers(l => l.map(x => x.id === b.id ? { ...x, ...c } : x))} />)}
   </section>;
 }

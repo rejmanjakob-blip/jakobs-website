@@ -459,3 +459,37 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .circle-control button span { font-size: 11px; }
 .circle-control button:disabled { opacity: 0.6; cursor: progress; }
 @media (pointer: coarse) { .circle-control button { height: 32px; padding: 0 10px; font-size: 14px; } }
+
+/* Title centering toggle: small round button on a box's top-left corner. */
+.floating-box > .align-button { position: absolute; top: -9px; left: -9px; z-index: 4; display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border-radius: 999px; background: var(--background); color: var(--foreground); border: 1px solid var(--foreground); box-shadow: var(--glow);
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 120ms; }
+.floating-box > .align-button svg { width: 10px; height: 10px; }
+.floating-box:hover > .align-button, .floating-box:focus-within > .align-button, .align-button:focus-visible { opacity: 1; pointer-events: auto; }
+.floating-box > .align-button[data-active] { background: var(--foreground); color: var(--background); }
+@media (hover: none) { .floating-box:hover > .align-button { opacity: 0; pointer-events: none; }
+  .floating-box:focus-within > .align-button, .floating-box:focus > .align-button { opacity: 1; pointer-events: auto; }
+  .floating-box > .align-button { width: 26px; height: 26px; top: -13px; left: -13px; } }
+
+/* Dashboard box: each line is a highlight marker, a code cell and an amount cell. */
+.ledger-rows { display: flex; flex-direction: column; gap: 4px; }
+.ledger-row { display: grid; grid-template-columns: auto minmax(3.2em, auto) 1fr auto; align-items: stretch; gap: 4px; }
+.ledger-mark { width: 0.8em; min-height: 1.8em; padding: 0; background: transparent; border: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent); cursor: pointer; }
+.ledger-mark[aria-pressed="true"] { background: var(--foreground); border-color: var(--foreground); box-shadow: var(--glow); }
+.ledger-key, .ledger-value { min-width: 0; padding: 0.25em 0.45em; font: inherit; color: var(--foreground); background: var(--background);
+  border: 1px solid color-mix(in srgb, var(--foreground) 55%, transparent); outline: none; }
+.ledger-key { font-weight: 700; letter-spacing: 0.06em; text-align: center; }
+.ledger-value { text-align: right; font-variant-numeric: tabular-nums; }
+.ledger-key:focus, .ledger-value:focus { border-color: var(--foreground); box-shadow: var(--glow); }
+.ledger-row[data-highlight] .ledger-key { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.ledger-row[data-highlight] .ledger-value { border-color: var(--foreground); box-shadow: var(--glow); font-weight: 700; }
+.ledger-remove { width: 1.4em; padding: 0; font-size: 1em; line-height: 1; color: var(--foreground); background: transparent; border: none; cursor: pointer; opacity: 0; }
+.ledger-row:hover .ledger-remove, .ledger-row:focus-within .ledger-remove { opacity: 0.7; }
+@media (hover: none) { .ledger-remove { opacity: 0.5; } }
+.ledger-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent); }
+.ledger-add { font-size: inherit !important; }
+.ledger-total { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.ledger-symbol { position: relative; display: block; width: 26px; height: 22px; margin: auto; }
+.ledger-symbol span { position: absolute; left: 0; right: 0; height: 4px; border: 1px solid var(--foreground); }
+.ledger-symbol span::before { content: ""; position: absolute; left: 7px; top: -1px; bottom: -1px; border-left: 1px solid var(--foreground); }
+.ledger-symbol span:nth-child(1) { top: 1px; } .ledger-symbol span:nth-child(2) { top: 9px; } .ledger-symbol span:nth-child(3) { top: 17px; }

@@ -1,0 +1,81 @@
+import { memo, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import type { LedgerBoxState } from "@/lib/board-state";
+
+/**
+ * "Dashboard box": a titled box of lines, each with its own small code field (e.g. A1.1) and amount field
+ * (e.g. $150.00/m). Lines can be highlighted with the marker on their left, added with "+ line" and removed
+ * with ×. Amounts that read as numbers are summed into a total at the bottom.
+ */
+const uid = () => crypto.randomUUID();
+
+export function newLedgerBox(at?: { x: number; y: number }, label = "Dashboard", prefix = "1"): LedgerBoxState {
+  return { id: uid(), label, x: (at?.x ?? 300) - 92, y: at?.y ?? 260, width: 184,
+    rows: [1, 2, 3].map(n => ({ id: uid(), key: `${prefix}.${n}`, value: "" })) };
+}
+
+/** Reads "$2,000.00/m" or "1500" as a number; anything else (e.g. "???") is skipped. */
+export function amountOf(value: string): number | null {
+  const match = /-?\$?\s*(\d[\d,]*(?:\.\d+)?)/.exec(value);
+  if (!match) return null;
+  const n = Number(match[1]!.replace(/,/g, ""));
+  return Number.isFinite(n) ? (value.trim().startsWith("-") ? -n : n) : null;
+}
+
+export function ledgerTotal(rows: LedgerBoxState["rows"]) {
+  const amounts = rows.map(r => amountOf(r.value)).filter((n): n is number => n !== null);
+  if (!amounts.length) return null;
+  const sum = amounts.reduce((a, b) => a + b, 0);
+  const suffix = rows.filter(r => amountOf(r.value) !== null).every(r => /\/\s*m(o|onth)?\b/i.test(r.value)) ? "/m" : "";
+  return `$${sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${suffix}`;
+}
+
+export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: {
+  box: LedgerBoxState; n: number;
+  gesture: Record<string, (e: React.PointerEvent<HTMLElement>) => void>;
+  onChange: (c: Partial<LedgerBoxState>) => void;
+}) {
+  const latest = useRef(box); latest.current = box;
+  const setRow = (id: string, change: Partial<LedgerBoxState["rows"][number]>) => onChange({ rows: latest.current.rows.map(r => r.id === id ? { ...r, ...change } : r) });
+  const addRow = () => {
+    const rows = latest.current.rows;
+    const last = rows.at(-1)?.key ?? "";
+    const m = /^(.*?)(\d+)$/.exec(last);
+    const key = m ? `${m[1]}${Number(m[2]) + 1}` : "";
+    onChange({ rows: [...rows, { id: uid(), key, value: "" }] });
+  };
+  const total = ledgerTotal(box.rows);
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const k = box.textScale ?? 1;
+  return <div role="group" aria-label={`Dashboard box ${n}`} tabIndex={-1} className="floating-box glow-box ledger-box flex flex-col gap-1.5 p-3"
+    style={{ left: box.x, top: box.y, width: box.width }} {...gesture}>
+    <TitleAlignButton centered={box.centered === true} label={box.label || `Dashboard box ${n}`} onToggle={() => onChange({ centered: !box.centered })} />
+    <input aria-label={`Dashboard box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })} placeholder="Title"
+      style={{ fontSize: 9 * k, textAlign: box.centered ? "center" : "left" }} className="box-title bg-transparent font-semibold uppercase leading-tight tracking-widest outline-none" />
+    <div className="ledger-rows" style={{ fontSize: 10 * k }} onPointerDown={stop}>
+      {box.rows.map(row => <div key={row.id} className="ledger-row" data-highlight={row.highlight ? "" : undefined}>
+        <button type="button" className="ledger-mark" aria-pressed={row.highlight === true} aria-label={`${row.highlight ? "Unhighlight" : "Highlight"} ${row.key || "line"}`}
+          title={row.highlight ? "Remove highlight" : "Highlight this line"} onClick={() => setRow(row.id, { highlight: !row.highlight })} />
+        <input className="ledger-key" aria-label="Code" value={row.key} placeholder="1.1" size={Math.max(3, row.key.length)} onChange={e => setRow(row.id, { key: e.target.value })} />
+        <input className="ledger-value" aria-label={`${row.key || "Line"} amount`} value={row.value} placeholder="$0.00/m" onChange={e => setRow(row.id, { value: e.target.value })} />
+        <button type="button" className="ledger-remove" aria-label={`Remove ${row.key || "line"}`} title="Remove this line"
+          onClick={() => onChange({ rows: latest.current.rows.filter(r => r.id !== row.id) })}>×</button>
+      </div>)}
+    </div>
+    <div className="ledger-footer" style={{ fontSize: 9 * k }} onPointerDown={stop}>
+      <Button variant="outline" className="glow-button ledger-add h-auto px-1.5 py-0.5" onClick={addRow}>+ line</Button>
+      {total && <span className="ledger-total" aria-label={`Total ${total}`}>Total <b>{total}</b></span>}
+    </div>
+    <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
+  </div>;
+}, (a, b) => a.box === b.box && a.n === b.n && a.gesture === b.gesture);
+
+/** Small round button on a box's top-left corner that centers or left-aligns its title. */
+export function TitleAlignButton({ centered, label, onToggle }: { centered: boolean; label: string; onToggle: () => void }) {
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return <button type="button" className="align-button" data-active={centered ? "" : undefined} aria-pressed={centered}
+    aria-label={`${label}: ${centered ? "align title left" : "center the title"}`} title={centered ? "Align title left" : "Center the title"}
+    onPointerDown={stop} onPointerUp={stop} onClick={e => { stop(e); onToggle(); }}>
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d={centered ? "M2 3h8M3.5 6h5M2 9h8" : "M2 3h8M2 6h5M2 9h8"} stroke="currentColor" strokeWidth="1.3" fill="none" /></svg>
+  </button>;
+}

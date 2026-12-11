@@ -11,7 +11,11 @@ export const graphSchema = z.object({ id: z.string(), xTitle: z.string(), yTitle
 /** textScale zooms a box's text and controls together (corner resizing); older saves without it show at 1. */
 const textScale = z.number().min(0.2).max(5).optional();
 export const progressBoxSchema = z.object({ id: z.string(), label: z.string(), value: z.number().min(0).max(100), x: z.number(), y: z.number(), width: z.number(), height: z.number().positive().optional(), textScale, reset: resetSchema.optional(), ...metricFields });
-export const noteBoxSchema = z.object({ id: z.string(), label: z.string(), text: z.string(), x: z.number(), y: z.number(), width: z.number(), height: z.number(), textScale, reset: resetSchema.optional() });
+export const noteBoxSchema = z.object({ id: z.string(), label: z.string(), text: z.string(), x: z.number(), y: z.number(), width: z.number(), height: z.number(), textScale, reset: resetSchema.optional(), centered: z.boolean().optional() });
+/** Dashboard box: titled lines of a code (e.g. A1.1) and an amount (e.g. $150.00/m), each line optionally highlighted. */
+const ledgerRowSchema = z.object({ id: z.string(), key: z.string(), value: z.string(), highlight: z.boolean().optional() });
+export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), rows: z.array(ledgerRowSchema).max(60) });
+export type LedgerBoxState = z.infer<typeof ledgerBoxSchema>;
 export type ProgressBoxState = z.infer<typeof progressBoxSchema>;
 export type NoteBoxState = z.infer<typeof noteBoxSchema>;
 const viewSchema = z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() });
@@ -35,7 +39,7 @@ function migrate(raw: unknown) {
   return { ...rest, items: d.items.slice(0, 1), bars: [...bars, ...(d.bars ?? [])], notes: [...notes, ...(d.notes ?? [])] };
 }
 const MAX_PARENTS_ = 30;
-const dashboardContentObject = z.object({ title: z.string(), items: z.array(itemSchema).length(1), photos: z.array(photoSchema), graphs: z.array(graphSchema).default([]), bars: z.array(progressBoxSchema).default([]), notes: z.array(noteBoxSchema).default([]), view: viewSchema.default({ zoom: 1, x: 0, y: 0 }) });
+const dashboardContentObject = z.object({ title: z.string(), items: z.array(itemSchema).length(1), photos: z.array(photoSchema), graphs: z.array(graphSchema).default([]), bars: z.array(progressBoxSchema).default([]), notes: z.array(noteBoxSchema).default([]), ledgers: z.array(ledgerBoxSchema).default([]), view: viewSchema.default({ zoom: 1, x: 0, y: 0 }) });
 const dashboardContentSchema = z.preprocess(migrate, dashboardContentObject);
 export const dashboardSchema = z.preprocess(migrate, dashboardContentObject.extend({ subTabs: z.array(dashboardContentSchema).max(7).default([]) }));
 export const boardSchema = z.object({ active: z.number().int().min(0).max(29).nullable(), activeSubtab: z.number().int().min(0).max(6).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) });
@@ -55,7 +59,7 @@ export function newDashboard(): DashboardState {
   const items = [{ label: "metric 1", value: 0, text: "" }];
   const bars = Array.from({ length: 6 }, (_, i) => ({ id: uid(), label: `metric ${i + 2}`, value: 0, x: 24, y: 80 + i * 64, width: 220 }));
   const notes = Array.from({ length: 7 }, (_, i) => ({ id: uid(), label: `note ${i + 1}`, text: "", x: 24 + (i % 4) * 184, y: 490 + Math.floor(i / 4) * 174, width: 160, height: 150 }));
-  return { title: "", items, photos: [], graphs: [], bars, notes, view: { zoom: 1, x: 0, y: 0 } };
+  return { title: "", items, photos: [], graphs: [], bars, notes, ledgers: [], view: { zoom: 1, x: 0, y: 0 } };
 }
 export function addSubtab(board: BoardState): BoardState {
   const parent = board.active === null ? undefined : board.dashboards[board.active];
@@ -131,6 +135,7 @@ function mergeDashboard<D extends DashboardState & { subTabs?: DashboardState[] 
     graphs: mergeById(base.graphs, mine.graphs, theirs.graphs),
     bars: mergeById(base.bars, mine.bars, theirs.bars),
     notes: mergeById(base.notes, mine.notes, theirs.notes),
+    ledgers: mergeById(base.ledgers, mine.ledgers, theirs.ledgers),
   } as D;
   if (mine.subTabs && theirs.subTabs) {
     const b = base.subTabs ?? [];
