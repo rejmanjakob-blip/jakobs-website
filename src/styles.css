@@ -388,3 +388,19 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .dashboard-overlay { z-index: 35; }
 .zoom-controls { z-index: 36 !important; padding: 4px; background: var(--background); }
 .pinned-inserts > *, .pinned-progress { background: var(--background); }
+
+/* Links found in a note: small buttons under the text that open the page in a new tab. */
+.note-links { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; max-height: 44px; overflow: hidden; }
+.note-link { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 2px 5px; font-size: 8px; line-height: 1.2;
+  background: var(--background); color: var(--foreground); border: 1px solid var(--foreground); cursor: pointer; }
+.note-link:hover { background: var(--foreground); color: var(--background); }
+.note-link svg { width: 8px; height: 8px; flex-shrink: 0; }
+.note-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { .note-link { padding: 5px 8px; font-size: 11px; } .note-link svg { width: 11px; height: 11px; } }
+
+/* Three spinning HUD rings in the bottom-right corner, just above the zoom buttons. */
+.hud-rings { position: absolute; z-index: 34; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 46px);
+  display: flex; gap: 8px; pointer-events: none; color: var(--foreground); filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
+.hud-ring { width: 30px; height: 30px; animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+@keyframes hud-spin { to { transform: rotate(360deg); } }
+@media (max-width: 767px) { .hud-ring { width: 24px; height: 24px; } .hud-rings { gap: 6px; } }

@@ -12,6 +12,7 @@ import { HomePhotoScene } from "@/components/home-photo-scene";
 import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
 import { DashboardView } from "@/components/dashboard-view";
+import { HudRings } from "@/components/hud-rings";
 import horusEye from "@/assets/horus-eye.png";
 
 export function GlowBoard() {
@@ -218,6 +219,7 @@ export function GlowBoard() {
         <Dashboard state={subtab} parentTitle={parent.title || "Title"} index={index} child={child} onUpdate={updateDashboard} />
       </div>)}
     </div>)}
+    <HudRings />
   </div></SoundContext.Provider></MediaHiddenContext.Provider>;
 }
 
@@ -349,6 +351,7 @@ const HELP: [string, string][] = [
   ["Add things", "The square buttons on the right of a dashboard add pictures, videos, a bar graph, a progress bar or a note."],
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
   ["Pictures", "Click a picture for rotate, flip and cut options. Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
+  ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
   ["Checklists", "In a note, tap a line 3 times to turn it into a checkbox. Enter adds the next one; Enter twice stops."],
   ["Progress", "Hold a progress bar for 4 seconds to switch between a bar and checkboxes."],
   ["Auto-uncheck", "Hover or tap a note or checkbox box and press the round ↻ on its top-right corner. Choose every day, every 7 days (pick the weekday) or every 30 days (pick the start date), and a time. A filled ↻ means a schedule is on."],

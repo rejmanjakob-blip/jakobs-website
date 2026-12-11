@@ -1,8 +1,10 @@
 import { memo, useRef } from "react";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChecklistParagraph } from "@/components/checklist-paragraph";
 import { MetricEditor } from "@/components/metric-editor";
 import { ResetScheduleButton } from "@/components/reset-schedule-button";
+import { findLinks, openLink } from "@/lib/links";
 import type { NoteBoxState, ProgressBoxState } from "@/lib/board-state";
 
 const startX = (width: number) => typeof window === "undefined" ? 40 : Math.max(0, (window.innerWidth - width) / 2);
@@ -137,9 +139,23 @@ const NoteBox = memo(function NoteBox({ box, n, scale, onChange, onRemove }: { b
         className="glow-input h-full w-full min-h-0 resize-none p-1 text-[8px] leading-[1.15] tracking-tight" />
       <InnerScaleGrip value={box.textScale ?? 1} label={`Paragraph box ${n}`} onChange={textScale => onChange({ textScale })} />
     </div>
+    <NoteLinks text={`${box.label}\n${box.text}`} />
     <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
   </div>;
 }, sameBox);
+
+/** Web addresses in a note become small buttons under it that open the page in a new tab. */
+function NoteLinks({ text }: { text: string }) {
+  const links = findLinks(text);
+  if (!links.length) return null;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return <div className="note-links" onPointerDown={stop} onPointerUp={stop}>
+    {links.map(link => <button key={link.href} type="button" className="note-link" title={`Open ${link.href}`} aria-label={`Open link ${link.href}`}
+      onClick={e => { stop(e); openLink(link.href); }}>
+      <ExternalLink aria-hidden="true" /><span>{link.label}</span>
+    </button>)}
+  </div>;
+}
 
 /** Boxes re-render only when their own data changes; their callbacks always apply functional updates by id, so older ones stay correct. */
 function sameBox(a: { box: unknown; n: number; scale: number }, b: { box: unknown; n: number; scale: number }) {
