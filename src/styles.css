@@ -405,37 +405,27 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 @keyframes hud-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767px) { .hud-ring { width: 22px; height: 22px; } .hud-rings { gap: 5px; } }
 
-/* Random glitching sigil "?": small and thin, only on empty background. Cuts in as jittering slices,
-   holds briefly, then tears out (0.7 s total). */
+/* Random "?" on empty background: solid and glowing like the rest of the board, with a small glitch
+   flicker as it appears and disappears (0.25 s total). */
 .glitch-mark { position: absolute; z-index: 6; pointer-events: none; color: var(--foreground);
-  transform: rotate(var(--tilt, 0deg)) scaleX(var(--flip, 1)); filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.7)); }
+  transform: rotate(var(--tilt, 0deg)); filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.65)); }
 .glitch-sigil { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.glitch-main { animation: glitch-mark 0.7s steps(1, end) forwards; }
-.glitch-slice-a { color: #bdbdbd; animation: glitch-slice-a 0.7s steps(1, end) forwards; }
-.glitch-slice-b { color: #6f6f6f; animation: glitch-slice-b 0.7s steps(1, end) forwards; }
+.glitch-main { animation: glitch-mark 0.25s linear forwards; }
+.glitch-echo { color: #9a9a9a; opacity: 0; animation: glitch-echo 0.25s steps(1, end) forwards; }
 @keyframes glitch-mark {
-  0%   { opacity: 0; clip-path: inset(48% 0 46% 0); }
-  5%   { opacity: 1; clip-path: inset(10% 0 62% 0); translate: -3px 0; }
-  10%  { clip-path: inset(55% 0 8% 0); translate: 3px 0; }
-  15%  { clip-path: inset(0 0 0 0); translate: -1px 0; }
-  20%, 70% { opacity: 0.95; clip-path: inset(0 0 0 0); translate: 0 0; }
-  76%  { opacity: 1; clip-path: inset(30% 0 40% 0); translate: 4px 0; }
-  83%  { opacity: 0.6; clip-path: inset(0 0 70% 0); translate: -4px 0; }
-  90%  { opacity: 0.9; clip-path: inset(62% 0 12% 0); translate: 2px 0; }
-  95%  { opacity: 0.4; clip-path: inset(49% 0 49% 0); translate: -5px 0; }
-  100% { opacity: 0; clip-path: inset(50% 0 50% 0); }
+  0%   { opacity: 0; translate: 0 0; clip-path: inset(0 0 0 0); }
+  6%   { opacity: 1; translate: 2px 0; clip-path: inset(0 0 45% 0); }
+  10%  { opacity: 1; translate: -1px 0; clip-path: inset(0 0 0 0); }
+  14%, 82% { opacity: 1; translate: 0 0; clip-path: inset(0 0 0 0); }
+  88%  { opacity: 1; translate: -2px 0; clip-path: inset(40% 0 0 0); }
+  93%  { opacity: 0.7; translate: 1px 0; clip-path: inset(0 0 0 0); }
+  100% { opacity: 0; translate: 0 0; clip-path: inset(0 0 0 0); }
 }
-@keyframes glitch-slice-a {
-  0%, 15% { opacity: 0.9; clip-path: inset(0 0 58% 0); translate: -4px 0; }
-  20%, 70% { opacity: 0; clip-path: inset(0 0 100% 0); translate: 0 0; }
-  76% { opacity: 0.9; clip-path: inset(15% 0 60% 0); translate: 5px 0; }
-  87% { opacity: 0.9; clip-path: inset(0 0 45% 0); translate: -3px 0; }
-  100% { opacity: 0; clip-path: inset(0 0 100% 0); }
-}
-@keyframes glitch-slice-b {
-  0%, 15% { opacity: 0.9; clip-path: inset(62% 0 0 0); translate: 4px 0; }
-  20%, 70% { opacity: 0; clip-path: inset(100% 0 0 0); translate: 0 0; }
-  76% { opacity: 0.9; clip-path: inset(58% 0 12% 0); translate: -5px 0; }
-  87% { opacity: 0.9; clip-path: inset(40% 0 0 0); translate: 3px 0; }
-  100% { opacity: 0; clip-path: inset(100% 0 0 0); }
+@keyframes glitch-echo {
+  0%   { opacity: 0; }
+  6%   { opacity: 0.55; translate: -2px 0; clip-path: inset(50% 0 0 0); }
+  12%  { opacity: 0; }
+  88%  { opacity: 0.55; translate: 2px 0; clip-path: inset(0 0 55% 0); }
+  94%  { opacity: 0; }
+  100% { opacity: 0; }
 }
