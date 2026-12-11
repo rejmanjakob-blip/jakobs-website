@@ -355,7 +355,7 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .reset-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Main progress bar and insert buttons are pinned to the right edge, outside the page's pan/zoom. */
-.dashboard-overlay { position: absolute; z-index: 25; top: 12px; right: max(16px, env(safe-area-inset-right)); bottom: 64px;
+.dashboard-overlay { position: absolute; z-index: 25; top: calc(var(--nav-h, 48px) + 8px); right: max(16px, env(safe-area-inset-right)); bottom: 64px;
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; overflow: hidden; }
 .dashboard-overlay > * { pointer-events: auto; }
 .pinned-progress { width: 256px; max-width: 42vw; background: var(--background); }
@@ -386,7 +386,7 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .dashboard-overlay, .zoom-controls { transform: translateZ(0); -webkit-transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .board-navigation { z-index: 40; }
 .dashboard-overlay { z-index: 35; }
-.zoom-controls { z-index: 36 !important; padding: 4px; background: var(--background); }
+.zoom-controls { z-index: 36 !important; }
 .pinned-inserts > *, .pinned-progress { background: var(--background); }
 
 /* Links found in a note: small buttons under the text that open the page in a new tab. */
@@ -398,12 +398,12 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .note-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .note-link { padding: 5px 8px; font-size: 11px; } .note-link svg { width: 11px; height: 11px; } }
 
-/* Three spinning HUD rings in the bottom-right corner, just above the zoom buttons. */
-.hud-rings { position: absolute; z-index: 34; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 46px);
+/* Spinning HUD rings in a row just left of the zoom buttons (placed by HudRings). */
+.hud-rings { position: absolute; z-index: 34; right: 190px; bottom: 20px; opacity: 0; transition: opacity 200ms;
   display: flex; gap: 8px; pointer-events: none; color: var(--foreground); filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
 .hud-ring { width: 26px; height: 26px; animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
 @keyframes hud-spin { to { transform: rotate(360deg); } }
-@media (max-width: 767px) { .hud-ring { width: 22px; height: 22px; } .hud-rings { gap: 5px; } }
+@media (max-width: 767px) { .hud-ring { width: 15px; height: 15px; } .hud-rings { gap: 3px; } }
 
 /* Random "?" on empty background: solid and glowing like the rest of the board, with a small glitch
    flicker as it appears and disappears (0.25 s total). */
@@ -429,3 +429,10 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
   94%  { opacity: 0; }
   100% { opacity: 0; }
 }
+
+/* No black blocks around titles: the top bar is see-through and floats over the page, so the board shows
+   between the tab buttons; only the buttons themselves (and boxes) are solid. */
+.board-navigation { position: absolute; top: 0; left: 0; right: 0; background: transparent; pointer-events: none; }
+.board-navigation > *, .board-tabs > * { pointer-events: auto; }
+.board-tabs { pointer-events: none; }
+.zoom-controls { background: transparent !important; }

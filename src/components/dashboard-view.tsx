@@ -11,7 +11,10 @@ export function DashboardView({ view, onChange, children, overlay }: { view: Vie
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef({ view, onChange }); latest.current = { view, onChange };
   const drag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
-  const zoomAt = (next: number, px: number, py: number) => {
+  // The page starts below the top bar (offset --nav-h), so zoom-at-point subtracts that offset.
+  const navOffset = () => ref.current ? parseFloat(getComputedStyle(ref.current).getPropertyValue("--nav-h")) || 0 : 0;
+  const zoomAt = (next: number, px: number, rawPy: number) => {
+    const py = rawPy - navOffset();
     const { view: v, onChange: set } = latest.current;
     const z = clampZoom(next); const k = z / v.zoom;
     set({ zoom: z, x: px - (px - v.x) * k, y: py - (py - v.y) * k });
@@ -37,7 +40,7 @@ export function DashboardView({ view, onChange, children, overlay }: { view: Vie
     }}
     onPointerMove={e => { const d = drag.current; if (d && d.id === e.pointerId) onChange({ ...view, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y }); }}
     onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-    <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
+    <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, calc(${view.y}px + var(--nav-h, 0px))) scale(${view.zoom})` }}>
       {children}
     </div>
     {/* Pinned controls: stay on the right edge while the page pans and zooms. */}

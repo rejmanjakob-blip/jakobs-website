@@ -60,6 +60,17 @@ export function GlowBoard() {
   }, []);
   useNoAccidentalSelection();
   useVisibleScreen();
+  // The see-through top bar floats over the page; its height is shared as --nav-h so content starts below it.
+  useEffect(() => {
+    const nav = document.querySelector<HTMLElement>(".board-navigation");
+    if (!nav) return;
+    const set = () => document.documentElement.style.setProperty("--nav-h", `${nav.offsetHeight}px`);
+    set();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(set);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, []);
   // Scheduled unchecking. Overdue resets are already applied when a save loads (see the persistence hook);
   // here a timer fires at the exact next scheduled moment, and checks also run every 30 s (even in a
   // background tab) and whenever the page is shown, focused, restored or back online.
@@ -261,7 +272,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
       <BackgroundPhotos editor={photos} scale={zoom} />
       <header className="pointer-events-none relative z-10 flex flex-nowrap items-start justify-between gap-2">
-        <div className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-2 bg-background">
+        <div className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-2">
           {parentTitle !== undefined && <>
             <span className="shrink-0 whitespace-nowrap text-sm font-semibold uppercase" title={parentTitle}>{parentTitle}</span>
             <span className="shrink-0 text-sm font-semibold">-</span>

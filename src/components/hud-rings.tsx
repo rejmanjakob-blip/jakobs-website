@@ -1,24 +1,57 @@
+import { useEffect, useRef } from "react";
+
 /**
- * Eight small glowing rings in the bottom-right corner, drawn in the style of the circular HUD pictures on
- * the board (segmented arcs, tick rings, blocky bands, crosshair ticks). Each spins at its own speed (seconds per turn below).
- * Pure CSS rotation, so it costs almost nothing to run.
+ * Eight small glowing rings drawn in the style of the circular HUD pictures on the board (segmented arcs,
+ * tick rings, blocky bands, crosshair ticks). They sit in a row just left of the zoom buttons.
+ * Each spins at its own speed; rings 1, 3, 5 and 6 "breathe", easing between their base speed and twice it.
+ * CSS rotation plus a light playback-rate nudge each frame, so it costs almost nothing to run.
  */
 // Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
-// ring 8 twice as fast (0.1171875 s).
+// ring 8 twice as fast (0.1171875 s). "breathe" is the seconds for one slow-fast-slow cycle (0 = steady).
 const FASTEST = 0.46875;
 const RINGS = [
-  { name: "one", seconds: FASTEST / 2 },
-  { name: "two", seconds: FASTEST / 2 },
-  { name: "three", seconds: FASTEST },
-  { name: "four", seconds: FASTEST / 2 },
-  { name: "five", seconds: FASTEST / 2 },
-  { name: "six", seconds: (FASTEST / 2) * 6 / 5 }, // 5/6 the speed of the others
-  { name: "seven", seconds: FASTEST / 2 },
-  { name: "eight", seconds: FASTEST / 4 },          // twice as fast as the others
+  { name: "one", seconds: FASTEST / 2, breathe: 3.2 },
+  { name: "two", seconds: FASTEST / 2, breathe: 0 },
+  { name: "three", seconds: FASTEST, breathe: 4.6 },
+  { name: "four", seconds: FASTEST / 2, breathe: 0 },
+  { name: "five", seconds: FASTEST / 2, breathe: 2.7 },
+  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9 }, // 5/6 the speed of the others
+  { name: "seven", seconds: FASTEST / 2, breathe: 0 },
+  { name: "eight", seconds: FASTEST / 4, breathe: 0 },          // twice as fast as the others
 ] as const;
 
 export function HudRings() {
-  return <div className="hud-rings" aria-hidden="true">
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    let frame = 0, lastPlace = 0;
+    const place = () => {
+      // Line up just left of whichever zoom buttons are showing (home or dashboard).
+      const zoom = [...document.querySelectorAll<HTMLElement>(".zoom-controls")].find(z => z.offsetParent);
+      const shell = el.offsetParent?.getBoundingClientRect();
+      if (!zoom || !shell) return;
+      const z = zoom.getBoundingClientRect();
+      el.style.right = `${Math.round(shell.right - z.left + 10)}px`;
+      el.style.bottom = `${Math.round(shell.bottom - z.bottom + (z.height - el.offsetHeight) / 2)}px`;
+      el.style.opacity = "1";
+    };
+    const tick = (now: number) => {
+      // Breathing rings: playback rate eases smoothly between 1× and 2× of their base speed.
+      el.querySelectorAll<SVGSVGElement>(".hud-ring").forEach((ring, i) => {
+        const period = RINGS[i]?.breathe ?? 0;
+        if (!period) return;
+        const animation = ring.getAnimations?.()[0];
+        if (animation) animation.playbackRate = 1.5 + 0.5 * Math.sin((now / 1000) * (2 * Math.PI / period) + i);
+      });
+      if (now - lastPlace > 400) { lastPlace = now; place(); }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    window.addEventListener("resize", place);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", place); };
+  }, []);
+  return <div ref={row} className="hud-rings" aria-hidden="true">
     {RINGS.map((ring, i) => <svg key={ring.name} viewBox="0 0 100 100" className="hud-ring" style={{ animationDuration: `${ring.seconds}s` }}>
       <HudRing variant={i % 3} />
     </svg>)}

@@ -28,7 +28,7 @@ function findEmptySpot(): Spot | null {
     .filter(r => r.width > 0 && r.height > 0 && r.bottom > shell.top && r.top < shell.bottom && r.right > shell.left && r.left < shell.right);
   const top = Math.max(shell.top, nav?.bottom ?? shell.top) + MARGIN;
   for (let attempt = 0; attempt < 40; attempt++) {
-    const height = 26 + Math.random() * 22; // small: 26–48 px tall
+    const height = 9 + Math.random() * 7; // tiny: 9–16 px tall (a third of the earlier 26–48)
     const width = height * 0.6;
     const x = shell.left + MARGIN + Math.random() * Math.max(0, shell.width - width - MARGIN * 2);
     const y = top + Math.random() * Math.max(0, shell.bottom - MARGIN - height - top);
