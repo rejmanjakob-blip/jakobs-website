@@ -1,18 +1,23 @@
 /**
- * Three small glowing rings in the bottom-right corner, drawn in the style of the circular HUD pictures on
- * the board (segmented arcs, tick rings, blocky bands, crosshair ticks). They spin at 40 turns per minute (1.5 s per turn),
- * 3.75 s per turn, and 0.47 s per turn. Pure CSS rotation, so it costs almost nothing to run.
+ * Eight small glowing rings in the bottom-right corner, drawn in the style of the circular HUD pictures on
+ * the board (segmented arcs, tick rings, blocky bands, crosshair ticks). Each spins at its own speed (seconds per turn below).
+ * Pure CSS rotation, so it costs almost nothing to run.
  */
 const RINGS = [
   { name: "slow", seconds: 1.5 },     // 40 turns per minute
   { name: "medium", seconds: 3.75 },  // slower than the first
   { name: "fast", seconds: 0.46875 }, // 8× the second
+  { name: "four", seconds: 6 },
+  { name: "five", seconds: 0.9 },
+  { name: "six", seconds: 12 },
+  { name: "seven", seconds: 2.25 },
+  { name: "eight", seconds: 30 },
 ] as const;
 
 export function HudRings() {
   return <div className="hud-rings" aria-hidden="true">
     {RINGS.map((ring, i) => <svg key={ring.name} viewBox="0 0 100 100" className="hud-ring" style={{ animationDuration: `${ring.seconds}s` }}>
-      <HudRing variant={i} />
+      <HudRing variant={i % 3} />
     </svg>)}
   </div>;
 }

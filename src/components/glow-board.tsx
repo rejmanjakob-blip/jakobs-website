@@ -13,6 +13,7 @@ import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
 import { DashboardView } from "@/components/dashboard-view";
 import { HudRings } from "@/components/hud-rings";
+import { GlitchMark } from "@/components/glitch-mark";
 import horusEye from "@/assets/horus-eye.png";
 
 export function GlowBoard() {
@@ -220,6 +221,7 @@ export function GlowBoard() {
       </div>)}
     </div>)}
     <HudRings />
+    <GlitchMark />
   </div></SoundContext.Provider></MediaHiddenContext.Provider>;
 }
 
