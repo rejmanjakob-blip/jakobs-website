@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
  */
 // Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
 // ring 8 twice as fast (0.1171875 s). "breathe" is the seconds for one slow-fast-slow cycle (0 = steady);
-// breathing rings swing between "slowest" × and 2 × their base speed.
+// breathing rings swing between "slowest" × and "fastest" × (default 2 ×) their base speed.
 const FASTEST = 0.46875;
 const RINGS = [
   { name: "one", seconds: FASTEST / 2, breathe: 3.2, slowest: 0.5 },
@@ -17,7 +17,7 @@ const RINGS = [
   { name: "three", seconds: FASTEST, breathe: 4.6, slowest: 0.5 },
   { name: "four", seconds: FASTEST / 2, breathe: 0 },
   { name: "five", seconds: FASTEST / 2, breathe: 2.7, slowest: 1 },
-  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9, slowest: 1 }, // 5/6 the speed of the others
+  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9, slowest: 1 / 3, fastest: 3 }, // 5/6 the speed of the others; swings 1/3 × to 3 ×
   { name: "seven", seconds: FASTEST / 2, breathe: 0 },
   { name: "eight", seconds: FASTEST / 4, breathe: 0 },          // twice as fast as the others
 ] as const;
@@ -44,7 +44,7 @@ export function HudRings() {
         const spec = RINGS[i];
         const period = spec?.breathe ?? 0;
         if (!spec || !period) return;
-        const low = "slowest" in spec ? spec.slowest : 1, high = 2;
+        const low = "slowest" in spec ? spec.slowest : 1, high = "fastest" in spec ? spec.fastest : 2;
         const animation = ring.getAnimations?.()[0];
         if (animation) animation.playbackRate = (low + high) / 2 + ((high - low) / 2) * Math.sin((now / 1000) * (2 * Math.PI / period) + i);
       });
