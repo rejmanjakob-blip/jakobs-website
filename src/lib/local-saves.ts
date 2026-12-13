@@ -1,4 +1,4 @@
-import { boardSchema, type BoardState, type SaveSlot } from "@/lib/board-state";
+import { BOARD_FORMAT, boardSchema, type BoardState, type SaveSlot } from "@/lib/board-state";
 import { cloudGetPhotos, cloudList, cloudMissingPhotos, cloudPutPhoto, cloudRead, cloudStatus, cloudVersion, cloudWrite } from "@/lib/cloud-saves.functions";
 
 /**
@@ -24,6 +24,9 @@ type Backend = {
 
 export class SlotTakenError extends Error {
   constructor() { super("This slot is already saved. Choose overwrite."); }
+}
+export class OutdatedPageError extends Error {
+  constructor() { super("The site was updated. Reload this page to keep saving."); }
 }
 export class SaveConflictError extends Error {
   constructor() { super("This board was changed on another device."); }
@@ -153,8 +156,8 @@ function cloudBackend(mirror: Backend | null, videos: Backend): Backend {
       return row ? { snapshot: await decodePhotos(JSON.parse(row.json)), version: row.version } : null;
     },
     async write(slot, snapshot, overwrite, baseVersion) {
-      const result = await cloudWrite({ data: { slot, snapshot: await encodePhotos(snapshot), overwrite, baseVersion } });
-      if (!result.ok) throw result.reason === "taken" ? new SlotTakenError() : new SaveConflictError();
+      const result = await cloudWrite({ data: { slot, snapshot: await encodePhotos(snapshot), overwrite, baseVersion, format: BOARD_FORMAT } });
+      if (!result.ok) throw result.reason === "taken" ? new SlotTakenError() : result.reason === "outdated" ? new OutdatedPageError() : new SaveConflictError();
       // Backup copy on this computer; failures here never block cloud saving.
       void mirror?.write(slot, snapshot, true, null).catch(() => {});
       return { slot: result.slot, saved_at: result.saved_at, version: result.version };

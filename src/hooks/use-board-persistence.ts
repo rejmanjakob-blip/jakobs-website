@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { applyResets, mergeBoards, type BoardState } from "@/lib/board-state";
-import { lastSlot, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
+import { lastSlot, OutdatedPageError, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
 
 export type SaveStatus = "loading" | "saving" | "saved" | "error" | "conflict";
 
@@ -86,7 +86,8 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
         setStatus(latest.current === board ? "saved" : "saving");
       })
       .catch(err => {
-        if (err instanceof SaveConflictError) {
+        if (err instanceof OutdatedPageError) { conflict.current = true; setStatus("error"); setError(err.message); }
+        else if (err instanceof SaveConflictError) {
           pullRemote(target).catch(() => { conflict.current = true; setStatus("conflict"); setError("This board was changed on another device."); });
         }
         else { setStatus("error"); setError("Autosave failed. Your edits are still here."); }

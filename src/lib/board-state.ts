@@ -44,6 +44,12 @@ const dashboardContentSchema = z.preprocess(migrate, dashboardContentObject);
 export const dashboardSchema = z.preprocess(migrate, dashboardContentObject.extend({ subTabs: z.array(dashboardContentSchema).max(7).default([]) }));
 export const boardSchema = z.object({ active: z.number().int().min(0).max(29).nullable(), activeSubtab: z.number().int().min(0).max(6).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) });
 export const MAX_PARENTS = 30;
+/**
+ * Version of the saved board's shape. Raise it whenever boards gain data that an older page would silently
+ * drop when saving (e.g. 2 = dashboard boxes). The cloud refuses saves from pages built for an older format,
+ * so a tab left open from before an update can never erase newer content.
+ */
+export const BOARD_FORMAT = 2;
 export function addParent(board: BoardState): BoardState {
   if (board.dashboards.length >= MAX_PARENTS) return board;
   return { ...board, active: board.dashboards.length, activeSubtab: null, dashboards: [...board.dashboards, { ...newDashboard(), subTabs: [] }] };

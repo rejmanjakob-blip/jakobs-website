@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { boardSchema, slotSchema } from "@/lib/board-state";
+import { BOARD_FORMAT, boardSchema, slotSchema } from "@/lib/board-state";
 
 /**
  * Cloud save slots shared by every device. Boards are stored without their pictures;
@@ -55,8 +55,10 @@ redis.call('SET', KEYS[2], cur + 1)
 return cur + 1`;
 
 export const cloudWrite = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ slot: slotSchema, snapshot: boardSchema, overwrite: z.boolean(), baseVersion: z.number().int().min(0).nullable() }))
+  .inputValidator(z.object({ slot: slotSchema, snapshot: boardSchema, overwrite: z.boolean(), baseVersion: z.number().int().min(0).nullable(), format: z.number().int() }))
   .handler(async ({ data }) => {
+    // Pages built for an older board shape would drop newer data: refuse and ask them to reload.
+    if (data.format < BOARD_FORMAT) return { ok: false as const, reason: "outdated" as const };
     const { redis } = await server();
     const saved_at = new Date().toISOString();
     const result = await redis<number>(["EVAL", WRITE_SCRIPT, 3, `glow:slot:${data.slot}`, `glow:slotv:${data.slot}`, `glow:slott:${data.slot}`,

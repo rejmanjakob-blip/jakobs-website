@@ -82,7 +82,10 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
         <Button variant="outline" className="glow-button h-6 px-1.5 text-[10px]" disabled={busy} onClick={() => void run(() => persistence.resolveConflict("mine"))}>Keep mine</Button>
       </div>
     </div>}
-    {!open && status !== "conflict" && persistence.error && <div role="status" className="save-status glow-box">{persistence.error}</div>}
+    {!open && status !== "conflict" && persistence.error && <div role="status" className="save-status glow-box flex max-w-[260px] flex-col gap-1.5">
+      <span>{persistence.error}</span>
+      {/Reload this page/.test(persistence.error) && <Button variant="outline" className="glow-button h-7 px-2 text-[11px]" onClick={() => window.location.reload()}>Reload now</Button>}
+    </div>}
     {open && <section id="save-slots" aria-label="Save slots" className="save-menu glow-box">
       <p className="save-help">
         Every change autosaves to {activeSlot ? <b>slot {activeSlot}</b> : "the slot you pick"}.
