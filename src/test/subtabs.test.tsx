@@ -1,18 +1,32 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GlowBoard } from "@/components/glow-board";
-import { addSubtab, initialBoard } from "@/lib/board-state";
+import { addSubtab, boardSchema, initialBoard, MAX_SUBTABS } from "@/lib/board-state";
 
 afterEach(() => vi.useRealTimers());
 describe("Dashboard subtabs", () => {
-  it("allows seven subtabs per original parent, without nesting", () => {
+  it("allows ten subtabs per original parent, without nesting", () => {
+    expect(MAX_SUBTABS).toBe(10);
     let board = { ...initialBoard(), active: 0 };
-    for (let i = 0; i < 7; i++) board = addSubtab(board) as typeof board;
-    expect(board.dashboards[0]?.subTabs).toHaveLength(7);
+    for (let i = 0; i < 10; i++) board = addSubtab(board) as typeof board;
+    expect(board.dashboards[0]?.subTabs).toHaveLength(10);
     expect(addSubtab(board)).toBe(board);
     const other = addSubtab({ ...board, active: 1 });
     expect(other.dashboards[1]?.subTabs).toHaveLength(1);
-    expect(other.dashboards[0]?.subTabs).toHaveLength(7);
+    expect(other.dashboards[0]?.subTabs).toHaveLength(10);
+    // A full parent (and its last subtab being open) saves and loads.
+    const saved = boardSchema.parse(JSON.parse(JSON.stringify({ ...board, activeSubtab: 9 })));
+    expect(saved.dashboards[0]?.subTabs).toHaveLength(10);
+    expect(saved.activeSubtab).toBe(9);
+  });
+  it("still loads older saves made with the 7-subtab limit", () => {
+    let board = { ...initialBoard(), active: 2 };
+    for (let i = 0; i < 7; i++) board = addSubtab(board) as typeof board;
+    const old = JSON.parse(JSON.stringify(board)) as Record<string, unknown> & { dashboards: Record<string, unknown>[] };
+    old.dashboards.forEach(d => { delete d["ledgers"]; }); // saved before dashboard boxes existed too
+    const loaded = boardSchema.parse(old);
+    expect(loaded.dashboards[2]?.subTabs).toHaveLength(7);
+    expect(loaded.dashboards[2]?.subTabs.every(s => Array.isArray(s.ledgers))).toBe(true);
   });
   it("opens after a one-second hold and dismisses on outside press", () => {
     vi.useFakeTimers(); render(<GlowBoard />);

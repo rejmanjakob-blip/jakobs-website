@@ -41,15 +41,17 @@ function migrate(raw: unknown) {
 const MAX_PARENTS_ = 30;
 const dashboardContentObject = z.object({ title: z.string(), items: z.array(itemSchema).length(1), photos: z.array(photoSchema), graphs: z.array(graphSchema).default([]), bars: z.array(progressBoxSchema).default([]), notes: z.array(noteBoxSchema).default([]), ledgers: z.array(ledgerBoxSchema).default([]), view: viewSchema.default({ zoom: 1, x: 0, y: 0 }) });
 const dashboardContentSchema = z.preprocess(migrate, dashboardContentObject);
-export const dashboardSchema = z.preprocess(migrate, dashboardContentObject.extend({ subTabs: z.array(dashboardContentSchema).max(7).default([]) }));
-export const boardSchema = z.object({ active: z.number().int().min(0).max(29).nullable(), activeSubtab: z.number().int().min(0).max(6).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) });
+/** Most subtabs a parent tab can hold (was 7). Older saves with fewer load unchanged. */
+export const MAX_SUBTABS = 10;
+export const dashboardSchema = z.preprocess(migrate, dashboardContentObject.extend({ subTabs: z.array(dashboardContentSchema).max(MAX_SUBTABS).default([]) }));
+export const boardSchema = z.object({ active: z.number().int().min(0).max(29).nullable(), activeSubtab: z.number().int().min(0).max(MAX_SUBTABS - 1).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) });
 export const MAX_PARENTS = 30;
 /**
  * Version of the saved board's shape. Raise it whenever boards gain data that an older page would silently
  * drop when saving (e.g. 2 = dashboard boxes). The cloud refuses saves from pages built for an older format,
  * so a tab left open from before an update can never erase newer content.
  */
-export const BOARD_FORMAT = 2;
+export const BOARD_FORMAT = 3; // 3 = up to 10 subtabs per parent
 export function addParent(board: BoardState): BoardState {
   if (board.dashboards.length >= MAX_PARENTS) return board;
   return { ...board, active: board.dashboards.length, activeSubtab: null, dashboards: [...board.dashboards, { ...newDashboard(), subTabs: [] }] };
@@ -69,7 +71,7 @@ export function newDashboard(): DashboardState {
 }
 export function addSubtab(board: BoardState): BoardState {
   const parent = board.active === null ? undefined : board.dashboards[board.active];
-  if (!parent || parent.subTabs.length >= 7) return board;
+  if (!parent || parent.subTabs.length >= MAX_SUBTABS) return board;
   return { ...board, activeSubtab: parent.subTabs.length, dashboards: board.dashboards.map((dashboard, index) => index === board.active ? { ...dashboard, subTabs: [...dashboard.subTabs, newDashboard()] } : dashboard) };
 }
 

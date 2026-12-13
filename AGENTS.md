@@ -12,7 +12,7 @@ Saves and uploaded videos live on the user's computer in `saves/` (git-ignored),
 - Share checklist-aware paragraph editing between main and mini notes, encoding checkbox lines in note text so snapshots retain completion.
 - Store whole-board snapshots through src/lib/local-saves.ts: Upstash Redis cloud slots (pictures content-addressed, version compare-and-set, SITE_PASSWORD required on Vercel) when configured; otherwise the git-ignored `saves/` folder via the dev-server plugin, or browser IndexedDB on deployed builds.
 - Keep editable graphs in a dedicated bar-graph module and dashboard snapshots, defaulting missing graph arrays to empty so earlier saves remain compatible.
-- Store at most seven child dashboard contents under each parent and keep them mounted through the shared dashboard renderer; snapshot defaults preserve older saves and independent child edits.
+- Store at most ten child dashboard contents (MAX_SUBTABS) under each parent and keep them mounted through the shared dashboard renderer; snapshot defaults preserve older saves and independent child edits.
 - Keep home zoom and background panning in the board snapshot as view-only transforms, moving the moon and photos together and scaling photo gesture deltas inversely to retain stored coordinates.
 - Serialize manual and automatic slot writes through the board persistence hook, and never autosave over a slot that failed to load.
 - Reorder tabs through board-state helpers and axis-specific pointer gestures so saved array order and active content remain aligned; movement cancels the subtab deletion hold.

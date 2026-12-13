@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
-import { applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
+import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
@@ -171,7 +171,7 @@ export function GlowBoard() {
               title={subtab.title || "Title"} onPointerDown={event => { tabDrag.start(event, index, child); setPinnedParent(index); cancelDeleteHold(); deleteTimer.current = setTimeout(() => { setDeletePrompt({ parent: index, child, stage: 1 }); setHoveredParent(null); }, 3000); }}
               onPointerUp={cancelDeleteHold} onPointerLeave={cancelDeleteHold} onPointerCancel={cancelDeleteHold}
               onClick={() => { setActive(index, child); setHoveredParent(null); }}><span className="min-w-0 truncate">{subtab.title || "Title"}</span></Button>)}
-            {active === index && (board.dashboards[index]?.subTabs.length ?? 7) < 7 && <Button variant="outline" aria-label="Add sub tab" title="Add sub tab (up to 7)"
+            {active === index && (board.dashboards[index]?.subTabs.length ?? MAX_SUBTABS) < MAX_SUBTABS && <Button variant="outline" aria-label="Add sub tab" title={`Add sub tab (up to ${MAX_SUBTABS})`}
               className="glow-button board-tab board-add h-auto min-h-6 px-1.5 py-0.5 text-[10px] font-normal" onClick={() => setBoard(addSubtab)}><Plus strokeWidth={1.5} /> sub tab</Button>}
           </div>}
         </div>)}
@@ -194,11 +194,11 @@ export function GlowBoard() {
     {subtabPrompt.open && <div ref={subtabPrompt.prompt} role="dialog" aria-modal="false" aria-labelledby="add-subtab-title" className="subtab-prompt glow-box">
       <p id="add-subtab-title">add sub tab?</p>
       <div className="flex justify-center gap-3">
-        <Button variant="outline" className="glow-button h-7 px-3 text-xs" disabled={(active === null ? 7 : board.dashboards[active]?.subTabs.length ?? 7) >= 7}
+        <Button variant="outline" className="glow-button h-7 px-3 text-xs" disabled={(active === null ? MAX_SUBTABS : board.dashboards[active]?.subTabs.length ?? MAX_SUBTABS) >= MAX_SUBTABS}
           onClick={() => { setBoard(addSubtab); subtabPrompt.close(); }}>Yes</Button>
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={subtabPrompt.close}>No</Button>
       </div>
-      {(active === null ? 0 : board.dashboards[active]?.subTabs.length ?? 0) >= 7 && <p className="text-[10px]">7 / 7 subtabs</p>}
+      {(active === null ? 0 : board.dashboards[active]?.subTabs.length ?? 0) >= MAX_SUBTABS && <p className="text-[10px]">{MAX_SUBTABS} / {MAX_SUBTABS} subtabs</p>}
     </div>}
     {parentPrompt && <div data-no-subtab-prompt data-parent-prompt role="dialog" aria-modal="false" aria-labelledby="add-parent-title" className="subtab-prompt glow-box">
       <p id="add-parent-title">add parent tab?</p>
