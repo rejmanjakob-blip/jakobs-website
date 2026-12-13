@@ -45,7 +45,7 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
     const key = m ? `${m[1]}${Number(m[2]) + 1}` : "";
     onChange({ rows: [...rows, { id: uid(), key, value: "" }] });
   };
-  const total = ledgerTotal(box.rows);
+  const total = box.total === false ? null : ledgerTotal(box.rows);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
   return <div role="group" aria-label={`Dashboard box ${n}`} tabIndex={-1} className="floating-box glow-box ledger-box flex flex-col gap-1.5 p-3"

@@ -14,7 +14,7 @@ export const progressBoxSchema = z.object({ id: z.string(), label: z.string(), v
 export const noteBoxSchema = z.object({ id: z.string(), label: z.string(), text: z.string(), x: z.number(), y: z.number(), width: z.number(), height: z.number(), textScale, reset: resetSchema.optional(), centered: z.boolean().optional() });
 /** Dashboard box: titled lines of a code (e.g. A1.1) and an amount (e.g. $150.00/m), each line optionally highlighted. */
 const ledgerRowSchema = z.object({ id: z.string(), key: z.string(), value: z.string(), highlight: z.boolean().optional() });
-export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), rows: z.array(ledgerRowSchema).max(60) });
+export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), total: z.boolean().optional(), rows: z.array(ledgerRowSchema).max(60) }); // total: false hides the sum
 export type LedgerBoxState = z.infer<typeof ledgerBoxSchema>;
 export type ProgressBoxState = z.infer<typeof progressBoxSchema>;
 export type NoteBoxState = z.infer<typeof noteBoxSchema>;
@@ -51,7 +51,7 @@ export const MAX_PARENTS = 30;
  * drop when saving (e.g. 2 = dashboard boxes). The cloud refuses saves from pages built for an older format,
  * so a tab left open from before an update can never erase newer content.
  */
-export const BOARD_FORMAT = 3; // 3 = up to 10 subtabs per parent
+export const BOARD_FORMAT = 4; // 3 = up to 10 subtabs per parent; 4 = dashboard boxes can hide their total
 export function addParent(board: BoardState): BoardState {
   if (board.dashboards.length >= MAX_PARENTS) return board;
   return { ...board, active: board.dashboards.length, activeSubtab: null, dashboards: [...board.dashboards, { ...newDashboard(), subTabs: [] }] };
