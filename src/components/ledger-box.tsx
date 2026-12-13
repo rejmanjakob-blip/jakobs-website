@@ -9,8 +9,9 @@ import type { LedgerBoxState } from "@/lib/board-state";
  */
 const uid = () => crypto.randomUUID();
 
-export function newLedgerBox(at?: { x: number; y: number }, label = "Dashboard", prefix = "1"): LedgerBoxState {
-  return { id: uid(), label, x: (at?.x ?? 300) - 92, y: at?.y ?? 260, width: 184,
+export function newLedgerBox(at?: { x: number; y: number }, label = "Dashboard", prefix = "1", maxWidth = Infinity): LedgerBoxState {
+  const width = Math.round(Math.min(184, maxWidth));
+  return { id: uid(), label, x: (at?.x ?? 300) - width / 2, y: at?.y ?? 260, width,
     rows: [1, 2, 3].map(n => ({ id: uid(), key: `${prefix}.${n}`, value: "" })) };
 }
 

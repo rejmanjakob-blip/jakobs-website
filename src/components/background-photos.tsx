@@ -100,6 +100,11 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
   const editor = hidden ? { ...rawEditor, photos: rawEditor.photos.filter(p => p.video).map(p => p.collapsed ? p : { ...p, collapsed: true, titleX: p.titleX ?? p.x, titleY: p.titleY ?? p.y }), selected: null } : rawEditor;
   const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean } | null>(null);
   const taps = useRef<{ id: string; times: number[] } | null>(null);
+  useEffect(() => {
+    const cancel = () => { gesture.current = null; taps.current = null; };
+    window.addEventListener("board-pinch", cancel);
+    return () => window.removeEventListener("board-pinch", cancel);
+  }, []);
   const [cutting, setCutting] = useState<string | null>(null);
   const [ringsFor, setRingsFor] = useState<{ id: string; index: number } | null>(null);
   const ringsPhoto = ringsFor ? editor.photos.find(p => p.id === ringsFor.id) : undefined;
@@ -119,7 +124,7 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
     {editor.photos.map(photo => photo.video && photo.collapsed ? null : <div key={photo.id} className={`background-photo ${editor.selected === photo.id ? "is-selected" : ""}`}
       style={{ left: photo.x, top: photo.y, width: photo.width, height: photo.width / photo.ratio, transform: `rotate(${photo.rotation}deg)` }}
       onPointerDown={event => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;
         event.preventDefault();
         endHold();
         if (photo.video && cutting !== photo.id) hold.current = window.setTimeout(() => { hold.current = null; gesture.current = null; editor.collapseGroup(photo.id); editor.select(null); }, 800);

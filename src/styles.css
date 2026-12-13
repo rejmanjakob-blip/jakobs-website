@@ -493,3 +493,21 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .ledger-symbol span { position: absolute; left: 0; right: 0; height: 4px; border: 1px solid var(--foreground); }
 .ledger-symbol span::before { content: ""; position: absolute; left: 7px; top: -1px; bottom: -1px; border-left: 1px solid var(--foreground); }
 .ledger-symbol span:nth-child(1) { top: 1px; } .ledger-symbol span:nth-child(2) { top: 9px; } .ledger-symbol span:nth-child(3) { top: 17px; }
+
+/* Dashboard boxes on touch screens: every control has a 44px tap area, and lines never spill past the box. */
+.ledger-box { min-width: 0; max-width: 100%; }
+.ledger-row { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; }
+.ledger-key { width: 100%; max-width: 6.5em; }
+.ledger-value { width: 100%; text-overflow: ellipsis; }
+.ledger-mark, .ledger-remove, .floating-box > .align-button, .floating-box > .reset-button { position: relative; }
+/* Tap areas are 44px on screen at any page zoom (--board-zoom), so they stay easy to hit when zoomed out. */
+@media (pointer: coarse) {
+  .ledger-row { min-height: 36px; }
+  .ledger-key, .ledger-value { touch-action: manipulation; }
+  .ledger-remove { opacity: 0.6; }
+  .ledger-add { position: relative; }
+  .ledger-mark::before, .ledger-remove::before, .ledger-add::before,
+  .floating-box > .align-button::before, .floating-box > .reset-button::before {
+    content: ""; position: absolute; left: 50%; top: 50%; border-radius: 999px;
+    width: max(100%, calc(44px / var(--board-zoom, 1))); height: max(100%, calc(44px / var(--board-zoom, 1))); transform: translate(-50%, -50%); }
+}

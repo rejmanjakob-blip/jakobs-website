@@ -268,7 +268,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
         <InsertGraph onInsert={() => onChange(previous => ({ ...previous, graphs: [...previous.graphs, newBarGraph(inView())] }))} />
         <InsertProgress onInsert={() => onChange(previous => ({ ...previous, bars: [...(previous.bars ?? []), newProgressBox(inView())] }))} />
         <InsertNote onInsert={() => onChange(previous => ({ ...previous, notes: [...(previous.notes ?? []), newNoteBox(inView())] }))} />
-        <InsertLedger onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLedgerBox(inView())] }))} />
+        <InsertLedger onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLedgerBox(inView(), undefined, undefined, typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">

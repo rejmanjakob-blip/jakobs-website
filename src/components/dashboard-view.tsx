@@ -11,6 +11,25 @@ export function DashboardView({ view, onChange, children, overlay }: { view: Vie
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef({ view, onChange }); latest.current = { view, onChange };
   const drag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
+  // Touch pinch: every finger on the page is tracked (also over boxes); two fingers zoom around their midpoint.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ dist: number; zoom: number; bx: number; by: number } | null>(null);
+  const local = (x: number, y: number) => { const r = ref.current?.getBoundingClientRect(); return { x: x - (r?.left ?? 0), y: y - (r?.top ?? 0) - navOffset() }; };
+  const startPinch = () => {
+    const [a, b] = [...fingers.current.values()];
+    if (!a || !b) return;
+    const v = latest.current.view, m = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+    pinch.current = { dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: v.zoom, bx: (m.x - v.x) / v.zoom, by: (m.y - v.y) / v.zoom };
+    drag.current = null;
+    window.dispatchEvent(new Event("board-pinch")); // boxes and pictures stop dragging
+  };
+  const movePinch = () => {
+    const p = pinch.current, [a, b] = [...fingers.current.values()];
+    if (!p || !a || !b) return;
+    const z = clampZoom(p.zoom * Math.hypot(a.x - b.x, a.y - b.y) / p.dist), m = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+    latest.current.onChange({ zoom: z, x: m.x - p.bx * z, y: m.y - p.by * z });
+  };
+  const fingerUp = (e: React.PointerEvent) => { fingers.current.delete(e.pointerId); if (fingers.current.size < 2) pinch.current = null; };
   // The page starts below the top bar (offset --nav-h), so zoom-at-point subtracts that offset.
   const navOffset = () => ref.current ? parseFloat(getComputedStyle(ref.current).getPropertyValue("--nav-h")) || 0 : 0;
   const zoomAt = (next: number, px: number, rawPy: number) => {
@@ -33,14 +52,17 @@ export function DashboardView({ view, onChange, children, overlay }: { view: Vie
   }, []);
   const center = (z: number) => { const r = ref.current?.getBoundingClientRect(); zoomAt(z, (r?.width ?? 0) / 2, (r?.height ?? 0) / 2); };
   return <div ref={ref} data-tab-background aria-label="Dashboard page" className="relative isolate flex-1 overflow-hidden touch-none"
+    onPointerDownCapture={e => { if (e.pointerType !== "touch") return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.current.size === 2) startPinch(); }}
+    onPointerMoveCapture={e => { if (!fingers.current.has(e.pointerId)) return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch.current) { e.preventDefault(); movePinch(); } }}
+    onPointerUpCapture={fingerUp} onPointerCancelCapture={fingerUp}
     onPointerDown={e => {
-      if (e.button !== 0 || (e.target instanceof Element && e.target.closest(INTERACTIVE))) return;
+      if (pinch.current || e.button !== 0 || (e.target instanceof Element && e.target.closest(INTERACTIVE))) return;
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: view.x, oy: view.y };
       e.currentTarget.setPointerCapture(e.pointerId);
     }}
     onPointerMove={e => { const d = drag.current; if (d && d.id === e.pointerId) onChange({ ...view, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y }); }}
     onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-    <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, calc(${view.y}px + var(--nav-h, 0px))) scale(${view.zoom})` }}>
+    <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, calc(${view.y}px + var(--nav-h, 0px))) scale(${view.zoom})`, "--board-zoom": view.zoom } as React.CSSProperties}>
       {children}
     </div>
     {/* Pinned controls: stay on the right edge while the page pans and zooms. */}

@@ -1,4 +1,4 @@
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChecklistParagraph } from "@/components/checklist-paragraph";
@@ -18,13 +18,18 @@ type Rect = { x: number; y: number; width: number; height?: number | undefined }
 function useBoxGesture<T extends Rect>(box: T, onChange: (c: Partial<T>) => void, onRemove: () => void, scale: number, min: { w: number; h: number }) {
   const g = useRef<{ corner: { x: number; y: number } | null; x: number; y: number; start: T; moved: boolean; field: HTMLInputElement | HTMLTextAreaElement | null } | null>(null);
   const taps = useRef<number[]>([]);
+  useEffect(() => {
+    const cancel = () => { g.current = null; taps.current = []; };
+    window.addEventListener("board-pinch", cancel);
+    return () => window.removeEventListener("board-pinch", cancel);
+  }, []);
   const edgeOf = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect(); const edge = Math.min(16, r.width / 4, r.height / 4);
     return { h: e.clientX - r.left <= edge ? -1 : r.right - e.clientX <= edge ? 1 : 0, v: e.clientY - r.top <= edge ? -1 : r.bottom - e.clientY <= edge ? 1 : 0 };
   };
   return {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || (e.pointerType === "touch" && !e.isPrimary)) return;
       // A box title that isn't being edited doubles as a grip: drag it to move the box, click it to edit.
       const field = e.target instanceof Element ? e.target.closest<HTMLInputElement | HTMLTextAreaElement>(".progress-title textarea, .box-title") : null;
       const grip = field !== null && field !== document.activeElement;
