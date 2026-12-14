@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { CircleHelp, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
-import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
+import { BackgroundPhotos, PhotoOptions, InsertVideo, SpinButton, useBackgroundPhotos } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
 import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
@@ -275,7 +275,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
     setItems((s) => s.map((it, j) => (j === i ? { ...it, ...p } : it)));
 
   return (
-    <DashboardView view={view} onChange={view => onChange(previous => ({ ...previous, view }))} overlay={<>
+    <DashboardView view={view} onChange={view => onChange(previous => ({ ...previous, view }))} controls={<SpinButton editor={photos} />} overlay={<>
       <section className="pinned-progress glow-box space-y-1.5 p-2" aria-label="Main progress">
         {items.map((it, i) => (
           <MetricEditor key={i} metric={it} label={`Progress ${i + 1}`} onChange={change => update(i, change)} />
@@ -385,7 +385,7 @@ const HELP: [string, string][] = [
   ["Sub tabs", "Click an open tab to see its sub tabs and + sub tab. Drag them up or down to reorder; hold one for 3 seconds to delete it."],
   ["Add things", "The square buttons on the right of a dashboard add pictures, videos, a bar graph, a progress bar or a note."],
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
-  ["Pictures", "Click a picture for rotate, flip and cut options. Hover a circle inside a picture (or tap the picture on a phone) and press ◎ Spin to make it rotate in layers, ◎ Stop to stop it. ✦ switches every circle on the screen to another of three spin styles at once. ◫ splits a picture into one small picture per spinning circle (the picture stays behind, still). Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
+  ["Pictures", "Click a picture for rotate, flip and cut options. Hover a circle inside a picture (or tap the picture on a phone) and press ◎ Spin to make it rotate in layers, ◎ Stop to stop it. The ◌ button beside the zoom controls runs every circle on the screen at once: Drift, Clockwork, Surge, then off. ◫ splits a picture into one small picture per spinning circle (the picture stays behind, still). Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
   ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
   ["Dashboard boxes", "The last insert button adds a dashboard box: a title plus lines with their own code (A1.1) and amount ($150/m) fields. Tap the dot on a line to highlight it, + line adds one, × removes one; amounts are totalled at the bottom."],
   ["Titles", "Hover a note or dashboard box and press the small lines button on its top-left corner to center its title (press again to align left)."],

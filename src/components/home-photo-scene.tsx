@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BackgroundPhotos, InsertPhoto, type useBackgroundPhotos } from "@/components/background-photos";
+import { BackgroundPhotos, InsertPhoto, SpinButton, type useBackgroundPhotos } from "@/components/background-photos";
 import { HomeEmblem } from "@/components/home-emblem";
 import type { BoardState } from "@/lib/board-state";
 
@@ -91,6 +91,7 @@ export function HomePhotoScene({ editor, view, onViewChange }: { editor: ReturnT
       </div>
     </div>
     {!editor.selected && <div role="group" aria-label="Home zoom" className="zoom-controls absolute z-10 flex items-center gap-2 bg-background">
+      <SpinButton editor={editor} />
       <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 0.25} onClick={() => changeZoom(-0.1)}><Minus /></Button>
       <output aria-label="Zoom level" className="w-10 text-center text-xs">{Math.round(zoom * 100)}%</output>
       <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => changeZoom(0.1)}><Plus /></Button>

@@ -10,9 +10,9 @@ type Spin = NonNullable<Photo["spins"]>[number];
  * Each circle starts the pattern at a different layer, so neighbours don't move in lockstep.
  */
 export const SPIN_PRESETS = [
-  { name: "Drift", seconds: [80, -110, 0, 95, -70, 0, 130] },
-  { name: "Clockwork", seconds: [40, -40, 60, 0, -60, 50, 0] },
-  { name: "Surge", seconds: [24, -36, 0, 30, -48, 0, 20] },
+  { name: "Drift", seconds: [20, -28, 0, 24, -18, 0, 32] },
+  { name: "Clockwork", seconds: [10, -10, 14, 0, -14, 12, 0] },
+  { name: "Surge", seconds: [5, -7, 0, 6, -9, 0, 4] },
 ] as const;
 export const MIN_LAYERS = 4, MAX_LAYERS = 7;
 
@@ -33,9 +33,11 @@ export function layersOf(bands: { r0: number; r1: number }[] | undefined, r: num
   return layers;
 }
 
+/** Preset -1 = every layer still (spinning off; the layers are kept). */
+export const SPIN_OFF = -1;
 /** The circle's layers with the preset's speeds, starting the pattern at `offset`. */
 export function presetBands(spin: Spin, preset: number, offset: number): Band[] {
-  const pattern = SPIN_PRESETS[preset % SPIN_PRESETS.length]!.seconds;
+  const pattern = preset === SPIN_OFF ? [0] : SPIN_PRESETS[preset % SPIN_PRESETS.length]!.seconds;
   return layersOf(spin.bands, spin.r).map((layer, i) => ({ ...layer, seconds: pattern[(i + offset) % pattern.length]! }));
 }
 
@@ -49,11 +51,24 @@ export function applyPreset(photos: Photo[], preset: number): Photo[] {
   });
 }
 
-/** Which preset these pictures use (the first whose speeds cover every layer), or 0. */
+/** Which preset these pictures use (the first whose speeds cover every layer), SPIN_OFF if all are still, or 0. */
 export function currentPreset(photos: Photo[]): number {
   const speeds = photos.flatMap(p => (p.spins ?? []).flatMap(s => (s.bands ?? []).map(b => b.seconds)));
+  if (speeds.length && speeds.every(s => s === 0)) return SPIN_OFF;
   const found = SPIN_PRESETS.findIndex(p => speeds.length > 0 && speeds.every(s => (p.seconds as readonly number[]).includes(s)));
   return Math.max(0, found);
+}
+
+/** The one-button cycle: Drift → Clockwork → Surge → off → Drift. */
+export const nextPreset = (preset: number) => preset === SPIN_OFF ? 0 : preset + 1 >= SPIN_PRESETS.length ? SPIN_OFF : preset + 1;
+export const presetName = (preset: number) => preset === SPIN_OFF ? "Off" : SPIN_PRESETS[preset]!.name;
+
+/** A picture made by splitting: one circle that fills its whole (cropped) picture. Its spin is run by the side button. */
+export function isCirclePiece(photo: Photo): boolean {
+  const spins = photo.spins ?? [];
+  if (spins.length !== 1 || !photo.crop) return false;
+  const fw = photo.width / (1 - photo.crop.left - photo.crop.right);
+  return Math.abs(2 * spins[0]!.r * fw - photo.width) < 2;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { findCircles, findRings, type SpinCircle } from "@/lib/find-circle";
 import type { Photo } from "@/components/background-photos";
-import { presetBands } from "@/lib/spin-presets";
+import { isCirclePiece, presetBands } from "@/lib/spin-presets";
 
 export type Spin = NonNullable<Photo["spin"]>;
 /** All spinning circles of a picture (older saves kept a single `spin`). */
@@ -62,6 +62,7 @@ export function CircleSpinControls({ photo, selected, scale, onChange, preset }:
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
+  if (isCirclePiece(photo)) return null; // split-out circles spin by the side button only
   const shown = (circles ?? []).map((c, i) => ({ c, i })).filter(({ c, i }) => visible(c) && (touch ? selected : hovered === i || activeIndex(c) >= 0 && hovered === i));
   return <div ref={host} className="circle-controls" aria-hidden={shown.length ? undefined : true}>
     {shown.map(({ c, i }) => {

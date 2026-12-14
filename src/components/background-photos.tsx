@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
 import { findCircles, findRings, ringClip } from "@/lib/find-circle";
 import { CircleSpinControls, spinsOf } from "@/components/circle-spin-controls";
-import { applyPreset, currentPreset, splitCircles, SPIN_PRESETS } from "@/lib/spin-presets";
+import { Orbit } from "lucide-react";
+import { applyPreset, currentPreset, nextPreset, presetName, splitCircles, SPIN_OFF } from "@/lib/spin-presets";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
 export type Photo = { spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
@@ -123,8 +124,6 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
     return () => window.removeEventListener("board-pinch", cancel);
   }, []);
   const [cutting, setCutting] = useState<string | null>(null);
-  const preset = currentPreset(editor.photos);
-  const anySpins = editor.photos.some(p => spinsOf(p).length > 0);
   const hold = useRef<number | null>(null);
   const endHold = () => { if (hold.current) window.clearTimeout(hold.current); hold.current = null; };
   const selectedPhoto = editor.photos.find(p => p.id === editor.selected);
@@ -217,18 +216,25 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
         </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}
       {!photo.video && cutting !== photo.id && <CircleSpinControls photo={photo} selected={editor.selected === photo.id} scale={scale}
-        onChange={spins => editor.update(photo.id, { spins, spin: undefined })} preset={preset} />}
+        onChange={spins => editor.update(photo.id, { spins, spin: undefined })} preset={currentPreset(editor.photos)} />}
     </div>)}
     {selectedPhoto && <div className="photo-options photo-toolbar" role="toolbar" aria-label="Picture tools" style={{ left: selectedPhoto.x, top: selectedPhoto.y - 26 }} onPointerDown={e => e.stopPropagation()}>
       <button type="button" aria-label="Rotate" title="Rotate" onClick={() => editor.update(selectedPhoto.id, { rotation: (selectedPhoto.rotation + 90) % 360 })}>⟳</button>
       <button type="button" aria-label="Flip" title="Flip" onClick={() => editor.update(selectedPhoto.id, { flipped: !selectedPhoto.flipped })}>⇋</button>
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
       {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own spinning picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
-      {anySpins && <button type="button" aria-label={`Shuffle spins (now ${SPIN_PRESETS[preset]!.name})`} title={`Spin style: ${SPIN_PRESETS[preset]!.name}. Click for another (all circles together)`}
-        onClick={() => { const others = SPIN_PRESETS.map((_, i) => i).filter(i => i !== preset); editor.restyle(others[Math.floor(Math.random() * others.length)]!); }}>✦</button>}
     </div>}
   </div>
   </>;
+}
+
+/** One button beside the zoom controls runs every spinning circle on the screen: Drift → Clockwork → Surge → off. */
+export function SpinButton({ editor }: { editor: Editor }) {
+  if (!editor.photos.some(p => spinsOf(p).length > 0)) return null;
+  const preset = currentPreset(editor.photos), next = nextPreset(preset);
+  return <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label={`Spin: ${presetName(preset)} (click for ${presetName(next)})`}
+    title={`Spin: ${presetName(preset)}. Click for ${presetName(next)}`} aria-pressed={preset !== SPIN_OFF} onClick={() => editor.restyle(next)}>
+    <Orbit strokeWidth={preset === SPIN_OFF ? 1 : 1.75} style={{ opacity: preset === SPIN_OFF ? 0.45 : 1 }} /></Button>;
 }
 
 export function InsertPhoto({ editor, children, className = "glow-button mx-auto flex aspect-square h-auto w-full p-1" }: { editor: Editor; children?: React.ReactNode; className?: string }) {
