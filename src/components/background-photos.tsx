@@ -49,6 +49,15 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     setPhotos(list => { const i = list.findIndex(p => p.id === id); if (i < 0) return list;
       return [...list.slice(0, i), ...splitCircles({ ...list[i]!, spins: circles, spin: undefined }, currentPreset(list), () => crypto.randomUUID()), ...list.slice(i + 1)]; });
   };
+  // A copy just to the right, selected; a spinning copy gets its own layer speeds within the current setting.
+  const duplicate = (id: string) => {
+    const copyId = crypto.randomUUID();
+    setPhotos(list => { const i = list.findIndex(p => p.id === id); if (i < 0) return list;
+      const copy = { ...list[i]!, id: copyId, x: list[i]!.x + list[i]!.width + 8 };
+      const [styled] = spinsOf(copy).length ? applyPreset([copy], currentPreset(list)) : [copy];
+      return [...list.slice(0, i + 1), styled!, ...list.slice(i + 1)]; });
+    select(copyId);
+  };
   // Every spinning circle on this screen takes the same preset at once.
   const restyle = (preset: number) => setPhotos(list => applyPreset(list, preset));
   const add = (files: FileList | null) => {
@@ -105,7 +114,7 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     const size = (grp: string) => list.filter(p => p.video && groupOf(p) === grp).length;
     if (size(g) + size(tg) > MAX_GROUP) return list.map(p => p.video && groupOf(p) === g ? { ...p, titleX: x, titleY: y } : p);
     return list.map(p => p.video && (groupOf(p) === g || groupOf(p) === tg) ? { ...p, group: tg, titleX: target.titleX ?? target.x, titleY: target.titleY ?? target.y, title: target.title, collapsed: true } : p); });
-  return { photos, selected, select, update, split, restyle, add, addVideo, collapseGroup, openGroup, updateGroup, snap, remove: (id: string) => { setPhotos(list => list.filter(photo => photo.id !== id)); select(null); } };
+  return { photos, selected, select, update, split, duplicate, restyle, add, addVideo, collapseGroup, openGroup, updateGroup, snap, remove: (id: string) => { setPhotos(list => list.filter(photo => photo.id !== id)); select(null); } };
 }
 
 type Editor = ReturnType<typeof useBackgroundPhotos>;
@@ -222,6 +231,7 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
       <button type="button" aria-label="Rotate" title="Rotate" onClick={() => editor.update(selectedPhoto.id, { rotation: (selectedPhoto.rotation + 90) % 360 })}>⟳</button>
       <button type="button" aria-label="Flip" title="Flip" onClick={() => editor.update(selectedPhoto.id, { flipped: !selectedPhoto.flipped })}>⇋</button>
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
+      <button type="button" aria-label="Duplicate" title="Duplicate: a copy beside it" onClick={() => editor.duplicate(selectedPhoto.id)}>⧉</button>
       {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own spinning picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
     </div>}
   </div>

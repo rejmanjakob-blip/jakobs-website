@@ -29,7 +29,8 @@ export default defineConfig(async ({ command, mode }) => {
       alias: { "@": path.resolve(process.cwd(), "src") },
       dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core"],
     },
-    server: { port: 8080 },
+    // Saves are written constantly while you edit; watching them can crash the dev server on Windows (EBUSY).
+    server: { port: 8080, watch: { ignored: ["**/saves/**"] } },
   };
 });
 
