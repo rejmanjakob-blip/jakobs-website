@@ -124,8 +124,10 @@ type Editor = ReturnType<typeof useBackgroundPhotos>;
 /** View-only toggle: hides pictures and shows every video as its (group) title without changing saved state. */
 export const MediaHiddenContext = createContext(false);
 
-export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 1 }: { editor: Editor; centered?: boolean; scale?: number }) {
+/** locked: still pictures are part of the background (no selecting, moving or resizing; taps pass through to the page). */
+export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1, locked = false }: { editor: Editor; centered?: boolean; scale?: number; locked?: boolean }) {
   const hidden = useContext(MediaHiddenContext);
+  const rawEditor = locked ? { ...lockable, selected: lockable.photos.some(p => p.id === lockable.selected && p.video) ? lockable.selected : null } : lockable;
   const editor = hidden ? { ...rawEditor, photos: rawEditor.photos.filter(p => p.video).map(p => p.collapsed ? p : { ...p, collapsed: true, titleX: p.titleX ?? p.x, titleY: p.titleY ?? p.y }), selected: null } : rawEditor;
   const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean; group?: Photo[] | undefined } | null>(null);
   const taps = useRef<{ id: string; times: number[] } | null>(null);
@@ -147,7 +149,7 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
       return <VideoTitle key={g} lead={p} count={members.length} scale={scale} editor={editor} group={g} />; }); })()}
   </div>
   <div className={layer} aria-label="Background photos">
-    {editor.photos.map(photo => photo.video && photo.collapsed ? null : <div key={photo.id} className={`background-photo ${editor.selected === photo.id ? "is-selected" : ""}`}
+    {editor.photos.map(photo => photo.video && photo.collapsed ? null : <div key={photo.id} className={`background-photo ${editor.selected === photo.id ? "is-selected" : ""} ${locked && !photo.video ? "is-locked" : ""}`}
       style={{ left: photo.x, top: photo.y, width: photo.width, height: photo.width / photo.ratio, transform: `rotate(${photo.rotation}deg)` }}
       onPointerDown={event => {
         if (event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;

@@ -161,6 +161,7 @@
   .background-photo { position: absolute; pointer-events: auto; touch-action: none; user-select: none; cursor: move; }
   .background-photo img { width: 100%; height: 100%; display: block; pointer-events: none; }
   .background-photo.is-selected { outline: 1px solid var(--foreground); }
+  .background-photo.is-locked { pointer-events: none; cursor: default; } /* locked into the background */
   .photo-flipped { transform: scaleX(-1); }
   .photo-crop { position: absolute; inset: 0; overflow: hidden; }
   .photo-cut-frame { position: absolute; inset: 0; border: 1px dashed var(--foreground); pointer-events: none; }
