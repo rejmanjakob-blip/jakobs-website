@@ -29,6 +29,8 @@ const TICKS = Array.from({ length: 160 }, (_, i) => {
 }).join("");
 const TILT = -18, RX = 70, RY = 14, ORBIT_SECONDS = 14, LIGHTS = 7, TAIL = 10, TAIL_GAP = 0.008;
 const ORBIT = `M${C - RX} ${C}a${RX} ${RY} 0 1 0 ${2 * RX} 0a${RX} ${RY} 0 1 0 ${-2 * RX} 0`;
+/** The seven orbiting lights are hidden for now; set to true to bring them (and their orbit) back. */
+const SHOW_LIGHTS = false;
 
 function Moon() {
   return <path d={MOON} fill="var(--background)" stroke="currentColor" strokeWidth={3.6 / MOON_SCALE} strokeLinejoin="miter" strokeMiterlimit={14}
@@ -42,7 +44,7 @@ export function HomeEmblem() {
     // Respect "reduce motion": freeze the orbiting lights (the CSS sweep stops via a media query).
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) orbit.current?.pauseAnimations?.();
   }, []);
-  return <span className="home-emblem" role="img" aria-label="Emblem: ring, moon and seven">
+  return <span className="home-emblem" role="img" aria-label={SHOW_LIGHTS ? "Emblem: ring, moon and seven" : "Emblem: ring and moon"}>
     <svg className="emblem-layer emblem-base" viewBox="0 0 200 200" fill="none" stroke="currentColor" aria-hidden="true">
       <circle className="emblem-hit" cx={C} cy={C} r={RING} fill="var(--background)" strokeWidth={4.4} />
       <path d={TICKS} strokeWidth={0.7} opacity={0.18} />
@@ -51,7 +53,7 @@ export function HomeEmblem() {
     <span className="emblem-layer emblem-sweep" aria-hidden="true">
       <svg className="emblem-sweep-art" viewBox="0 0 200 200" fill="none" stroke="currentColor"><path d={TICKS} strokeWidth={0.7} /></svg>
     </span>
-    <svg ref={orbit} className="emblem-layer emblem-orbit" viewBox="0 0 200 200" fill="none" stroke="currentColor" aria-hidden="true">
+    {SHOW_LIGHTS && <svg ref={orbit} className="emblem-layer emblem-orbit" viewBox="0 0 200 200" fill="none" stroke="currentColor" aria-hidden="true">
       <defs><clipPath id={clip}><rect x={0} y={0} width={200} height={C} /></clipPath></defs>
       <g transform={`rotate(${TILT} 100 100)`}>
         <path d={ORBIT} strokeWidth={0.5} strokeDasharray="1 3" opacity={0.55} />
@@ -65,6 +67,6 @@ export function HomeEmblem() {
       </g>
       {/* The far half of the orbit passes behind the moon: redraw the moon over it. */}
       <g transform={`rotate(${TILT} 100 100)`} clipPath={`url(#${clip})`}><g transform={`rotate(${-TILT} 100 100)`}><Moon /></g></g>
-    </svg>
+    </svg>}
   </span>;
 }
