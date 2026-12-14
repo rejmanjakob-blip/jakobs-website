@@ -1,6 +1,32 @@
-import { memo, useRef } from "react";
+import { createContext, memo, useContext, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import type { LedgerBoxState } from "@/lib/board-state";
+import type { BoardState, LedgerBoxState } from "@/lib/board-state";
+
+type Line = { key: string; value: string };
+/** Every dashboard-box line on the whole board, so a summary line (e.g. "A1") can add up its sub-lines (A1.1, A1.2 …). */
+export const BoardLinesContext = createContext<Line[]>([]);
+
+export function boardLines(board: BoardState): Line[] {
+  return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => l.rows));
+}
+
+/** The code at the start of a line's code field: "A1 Car earner" → "A1". */
+export function summaryCode(key: string) { return key.trim().split(/\s+/)[0] ?? ""; }
+
+/** Net of all lines coded `${code}.…` (e.g. A1 → A1.1 + A1.2; "A1 Car earner" counts as A1), or null when the code has no sub-lines. Unknowns ("???") count as nothing. */
+export function netOf(code: string, lines: Line[]): { sum: number; monthly: boolean } | null {
+  const key = summaryCode(code);
+  if (!key || key.includes(".")) return null;
+  const subs = lines.filter(l => l.key.trim().startsWith(`${key}.`));
+  if (!subs.length) return null;
+  const counted = subs.filter(l => amountOf(l.value) !== null);
+  return { sum: counted.reduce((a, l) => a + amountOf(l.value)!, 0), monthly: counted.length > 0 && counted.every(l => /\/\s*m(o|onth)?\b/i.test(l.value)) };
+}
+
+/** Very plain money: whole dollars, e.g. "$150/m" or "-$2,000". */
+export function plainMoney(n: number, monthly = false) {
+  return `${n < 0 ? "-" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}${monthly ? "/m" : ""}`;
+}
 
 /**
  * "Dashboard box": a titled box of lines, each with its own small code field (e.g. A1.1) and amount field
@@ -45,7 +71,14 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
     const key = m ? `${m[1]}${Number(m[2]) + 1}` : "";
     onChange({ rows: [...rows, { id: uid(), key, value: "" }] });
   };
-  const total = box.total === false ? null : ledgerTotal(box.rows);
+  const lines = useContext(BoardLinesContext);
+  const nets = new Map(box.rows.map(r => [r.id, netOf(r.key, lines)] as const));
+  // Summary lines show their live net instead of typed text (the typed text stays saved); an all-summary box lists A1, A2 … in order.
+  const shown = box.rows.map(r => { const net = nets.get(r.id); return net ? { ...r, key: summaryCode(r.key), value: plainMoney(net.sum, net.monthly) } : r; });
+  const summary = box.rows.length > 0 && box.rows.every(r => nets.get(r.id));
+  const rows = summary ? [...shown].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })) : shown;
+  const all = box.rows.map(r => nets.get(r.id)!);
+  const total = box.total === false ? null : summary ? plainMoney(all.reduce((a, n) => a + n.sum, 0), all.every(n => n.monthly)) : ledgerTotal(shown);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
   return <div role="group" aria-label={`Dashboard box ${n}`} tabIndex={-1} className="floating-box glow-box ledger-box flex flex-col gap-1.5 p-3"
@@ -54,11 +87,13 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
     <input aria-label={`Dashboard box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })} placeholder="Title"
       style={{ fontSize: 9 * k, textAlign: box.centered ? "center" : "left" }} className="box-title bg-transparent font-semibold uppercase leading-tight tracking-widest outline-none" />
     <div className="ledger-rows" style={{ fontSize: 10 * k }} onPointerDown={stop}>
-      {box.rows.map(row => <div key={row.id} className="ledger-row" data-highlight={row.highlight ? "" : undefined}>
+      {rows.map(row => <div key={row.id} className="ledger-row" data-highlight={row.highlight ? "" : undefined}>
         <button type="button" className="ledger-mark" aria-pressed={row.highlight === true} aria-label={`${row.highlight ? "Unhighlight" : "Highlight"} ${row.key || "line"}`}
           title={row.highlight ? "Remove highlight" : "Highlight this line"} onClick={() => setRow(row.id, { highlight: !row.highlight })} />
         <input className="ledger-key" aria-label="Code" value={row.key} placeholder="1.1" size={Math.max(3, row.key.length)} onChange={e => setRow(row.id, { key: e.target.value })} />
-        <input className="ledger-value" aria-label={`${row.key || "Line"} amount`} value={row.value} placeholder="$0.00/m" onChange={e => setRow(row.id, { value: e.target.value })} />
+        {nets.get(row.id)
+          ? <output className="ledger-value ledger-net" aria-label={`${row.key} net`} title={`Net of every ${row.key}.… line`}>{row.value}</output>
+          : <input className="ledger-value" aria-label={`${row.key || "Line"} amount`} value={row.value} placeholder="$0.00/m" onChange={e => setRow(row.id, { value: e.target.value })} />}
         <button type="button" className="ledger-remove" aria-label={`Remove ${row.key || "line"}`} title="Remove this line"
           onClick={() => onChange({ rows: latest.current.rows.filter(r => r.id !== row.id) })}>×</button>
       </div>)}

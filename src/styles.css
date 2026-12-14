@@ -499,7 +499,7 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .ledger-row { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; }
 .ledger-key { width: 100%; max-width: 6.5em; }
 .ledger-value { width: 100%; text-overflow: ellipsis; }
-.ledger-mark, .ledger-remove, .floating-box > .align-button, .floating-box > .reset-button { position: relative; }
+.ledger-mark, .ledger-remove { position: relative; } /* corner buttons stay absolute, so boxes get no blank strip above the title */
 /* Tap areas are 44px on screen at any page zoom (--board-zoom), so they stay easy to hit when zoomed out. */
 @media (pointer: coarse) {
   .ledger-row { min-height: 36px; }
@@ -520,3 +520,5 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .domain-ring-label { display: flex; flex-direction: column; min-width: 0; font-size: 10px; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.05em; }
 @media (max-width: 767px) { .domain-rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); right: max(8px, env(safe-area-inset-right)); gap: 0 2px; }
   .domain-ring { min-width: 0; gap: 3px; } .domain-ring svg { width: 24px; height: 24px; } .domain-ring-label { font-size: 8px; } }
+/* Summary line (e.g. A1): live net of its A1.x lines, read-only. */
+.ledger-net { display: block; font-weight: 700; border-style: dashed; }

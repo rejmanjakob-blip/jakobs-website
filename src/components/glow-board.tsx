@@ -11,7 +11,7 @@ import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
 import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
-import { newLedgerBox } from "@/components/ledger-box";
+import { BoardLinesContext, boardLines, newLedgerBox } from "@/components/ledger-box";
 import { DashboardView } from "@/components/dashboard-view";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
@@ -143,7 +143,8 @@ export function GlowBoard() {
   const titles = board.dashboards.map(dashboard => dashboard.title);
   const homePhotos = useBackgroundPhotos({ photos: board.homePhotos, onChange: homePhotos => setBoard(previous => ({ ...previous, homePhotos })), centered: true });
   const domains = useMemo(() => domainProgress(board), [board]); // live, read-only overview for home
-  return <MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground">
+  const lines = useMemo(() => boardLines(board), [board]); // summary lines (A1) add up A1.x across the board
+  return <MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground">
     <nav aria-label="Dashboard tabs" className="board-navigation">
       <Button variant="outline" size="icon" aria-label="Home" title="Home" aria-pressed={active === null}
         className="glow-button home-button h-6 w-7 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setActive(null)}><Moon strokeWidth={active === null ? 2 : 1.5} /></Button>
@@ -237,7 +238,7 @@ export function GlowBoard() {
     </div>)}
     <HudRings />
     <GlitchMark />
-  </div></SoundContext.Provider></MediaHiddenContext.Provider>;
+  </div></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider>;
 }
 
 type Item = MetricState & { text: string };
