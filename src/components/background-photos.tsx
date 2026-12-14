@@ -3,10 +3,9 @@ import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
-import { findCircles, findRings, ringClip } from "@/lib/find-circle";
-import { CircleSpinControls, spinsOf } from "@/components/circle-spin-controls";
-import { Orbit } from "lucide-react";
-import { applyPreset, currentPreset, nextPreset, presetName, splitCircles, SPIN_OFF } from "@/lib/spin-presets";
+import { findCircles, findRings } from "@/lib/find-circle";
+import { spinsOf } from "@/components/circle-spin-controls";
+import { applyPreset, currentPreset, splitCircles } from "@/lib/spin-presets";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
 export type Photo = { spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
@@ -37,8 +36,8 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
   // "All" mode: moving or resizing one picture moves or resizes every picture on the screen (videos excluded).
   const [all, setAll] = useState(false);
   const updateMany = (changes: Map<string, Partial<Photo>>) => setPhotos(list => list.map(photo => changes.has(photo.id) ? { ...photo, ...changes.get(photo.id) } : photo));
-  // Split a picture into one small picture per spinning circle (inserted just above it); the picture stays, still.
-  // Circles come from its spins, or (none yet) are found in the image; each piece spins in 4–7 layers.
+  // Split a picture into one small cropped picture per circle (inserted just above it); the picture stays.
+  // Circles come from its old spin data, or are found in the image. Nothing spins: the pieces are plain pictures.
   const split = async (id: string) => {
     const photo = latest.current.find(p => p.id === id);
     if (!photo || photo.video) return;
@@ -50,7 +49,7 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     }
     if (!circles.length) { toast("No circles found in this picture."); return; }
     setPhotos(list => { const i = list.findIndex(p => p.id === id); if (i < 0) return list;
-      return [...list.slice(0, i), ...splitCircles({ ...list[i]!, spins: circles, spin: undefined }, currentPreset(list), () => crypto.randomUUID()), ...list.slice(i + 1)]; });
+      return [...list.slice(0, i), ...splitCircles({ ...list[i]!, spins: circles, spin: undefined }, currentPreset(list), () => crypto.randomUUID()).map(({ spin: _spin, spins: _spins, ...piece }) => piece), ...list.slice(i + 1)]; });
   };
   // A copy just to the right, selected; a spinning copy gets its own layer speeds within the current setting.
   const duplicate = (id: string) => {
@@ -224,19 +223,8 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
       {(() => { const c = photo.crop ?? NO_CROP; const fw = photo.width / (1 - c.left - c.right); const fh = photo.width / photo.ratio / (1 - c.top - c.bottom);
         return <div className={`photo-crop ${photo.flipped ? "photo-flipped" : ""}`}>{photo.video ? <BoardVideo path={photo.src} sound={photo} selected={editor.selected === photo.id} onSound={changes => editor.update(photo.id, changes)} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none", objectFit: "cover" }} /> : <>
           <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />
-          {/* Spinning cut-out: the same picture clipped to its circle, rotating around the circle's centre. */}
-          {spinsOf(photo).flatMap((spin, s) => (spin.bands ?? [{ r0: 0, r1: spin.r, seconds: spin.seconds }]).filter(band => band.seconds !== 0).map((band, k) => {
-            // Only a square around the ring spins (not a full copy of the picture), so each spinning layer stays small.
-            const x = spin.cx * fw, y = spin.cy * fh, R = band.r1 * fw;
-            return <div key={`${s}-${k}`} aria-hidden="true" className="photo-spin" style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: -c.left * fw + x - R, top: -c.top * fh + y - R,
-              clipPath: ringClip(R, R, band.r0 * fw, R), animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }}>
-              <img src={photo.src} alt="" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: R - x, top: R - y, maxWidth: "none" }} />
-            </div>;
-          }))}
         </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}
-      {!photo.video && cutting !== photo.id && <CircleSpinControls photo={photo} selected={editor.selected === photo.id} scale={scale}
-        onChange={spins => editor.update(photo.id, { spins, spin: undefined })} preset={currentPreset(editor.photos)} />}
     </div>)}
     {selectedPhoto && <div className="photo-options photo-toolbar" role="toolbar" aria-label="Picture tools" style={{ left: selectedPhoto.x, top: selectedPhoto.y - 26 }} onPointerDown={e => e.stopPropagation()}>
       <button type="button" aria-label="Rotate" title="Rotate" onClick={() => editor.update(selectedPhoto.id, { rotation: (selectedPhoto.rotation + 90) % 360 })}>⟳</button>
@@ -244,19 +232,10 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
       <button type="button" aria-label="All pictures" title="All: moving or resizing this picture moves or resizes every picture here" aria-pressed={editor.all} className={editor.all ? "is-on" : ""} onClick={() => editor.setAll(!editor.all)}>All</button>
       <button type="button" aria-label="Duplicate" title="Duplicate: a copy beside it" onClick={() => editor.duplicate(selectedPhoto.id)}>⧉</button>
-      {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own spinning picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
+      {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
     </div>}
   </div>
   </>;
-}
-
-/** One button beside the zoom controls runs every spinning circle on the screen: Drift → Clockwork → Surge → off. */
-export function SpinButton({ editor }: { editor: Editor }) {
-  if (!editor.photos.some(p => spinsOf(p).length > 0)) return null;
-  const preset = currentPreset(editor.photos), next = nextPreset(preset);
-  return <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label={`Spin: ${presetName(preset)} (click for ${presetName(next)})`}
-    title={`Spin: ${presetName(preset)}. Click for ${presetName(next)}`} aria-pressed={preset !== SPIN_OFF} onClick={() => editor.restyle(next)}>
-    <Orbit strokeWidth={preset === SPIN_OFF ? 1 : 1.75} style={{ opacity: preset === SPIN_OFF ? 0.45 : 1 }} /></Button>;
 }
 
 export function InsertPhoto({ editor, children, className = "glow-button mx-auto flex aspect-square h-auto w-full p-1" }: { editor: Editor; children?: React.ReactNode; className?: string }) {

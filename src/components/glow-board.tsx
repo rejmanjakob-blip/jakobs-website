@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { CircleHelp, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
-import { BackgroundPhotos, PhotoOptions, InsertVideo, SpinButton, useBackgroundPhotos } from "@/components/background-photos";
+import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
 import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
@@ -275,7 +275,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
     setItems((s) => s.map((it, j) => (j === i ? { ...it, ...p } : it)));
 
   return (
-    <DashboardView view={view} onChange={view => onChange(previous => ({ ...previous, view }))} controls={<SpinButton editor={photos} />} overlay={<>
+    <DashboardView view={view} onChange={view => onChange(previous => ({ ...previous, view }))} overlay={<>
       <section className="pinned-progress glow-box space-y-1.5 p-2" aria-label="Main progress">
         {items.map((it, i) => (
           <MetricEditor key={i} metric={it} label={`Progress ${i + 1}`} onChange={change => update(i, change)} />
