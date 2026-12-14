@@ -111,6 +111,13 @@ export function removeSubtab(board: BoardState, parent: number, child: number): 
   return { ...board, activeSubtab, dashboards: board.dashboards.map((d, i) => i === parent ? { ...d, subTabs: d.subTabs.filter((_, j) => j !== child) } : d) };
 }
 
+/** Delete a parent tab and its sub tabs; at least one tab always stays. Opening a later tab keeps it open. */
+export function removeParent(board: BoardState, index: number): BoardState {
+  if (board.dashboards.length <= 1 || !board.dashboards[index]) return board;
+  const active = board.active === null ? null : board.active === index ? null : board.active > index ? board.active - 1 : board.active;
+  return { ...board, active, activeSubtab: board.active === index ? null : board.activeSubtab, dashboards: board.dashboards.filter((_, i) => i !== index) };
+}
+
 // ---- Merging edits from two browsers ----
 // Three-way merge: "base" is the version both started from. For every part of the board, whoever changed
 // it wins; if both changed the very same part, "mine" (this browser) wins. Boxes, pictures and graphs are

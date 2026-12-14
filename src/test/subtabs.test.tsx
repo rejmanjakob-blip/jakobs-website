@@ -92,3 +92,22 @@ describe("Subtab deletion", () => {
     expect(removeSubtab({ ...board, activeSubtab: 1 }, 0, 1).activeSubtab).toBeNull();
   });
 });
+
+import { removeParent } from "@/lib/board-state";
+describe("removeParent", () => {
+  const board = initialBoardWith(3);
+  function initialBoardWith(n: number) {
+    const b = initialBoard();
+    return { ...b, dashboards: b.dashboards.slice(0, n).map((d, i) => ({ ...d, title: `T${i}` })) };
+  }
+  it("drops the tab and keeps a later open tab open", () => {
+    const next = removeParent({ ...board, active: 2, activeSubtab: null }, 0);
+    expect(next.dashboards.map(d => d.title)).toEqual(["T1", "T2"]);
+    expect(next.active).toBe(1);
+  });
+  it("goes home when the open tab is deleted, and never removes the last tab", () => {
+    expect(removeParent({ ...board, active: 1, activeSubtab: 0 }, 1)).toMatchObject({ active: null, activeSubtab: null });
+    const one = initialBoardWith(1);
+    expect(removeParent(one, 0)).toBe(one);
+  });
+});

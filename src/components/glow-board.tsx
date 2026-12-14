@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
-import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
+import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
@@ -125,7 +125,8 @@ export function GlowBoard() {
     setPinnedParent(child === null ? target : parent);
     setHoveredParent(null);
   }, () => { cancelDeleteHold(); cancelParentHold(); setHoveredParent(null); });
-  const [parentPrompt, setParentPrompt] = useState(false);
+  // Holding a parent tab for 3 s asks to delete it (twice, like sub tabs); the last tab also offers to add one.
+  const [parentPrompt, setParentPrompt] = useState<{ index: number; stage: 1 | 2 } | null>(null);
   const [hideMedia, setHideMedia] = useState(false);
   // Device-wide sound switch, remembered in this browser (e.g. keep a phone silent in public).
   const [allMuted, setAllMuted] = useState(false);
@@ -136,7 +137,7 @@ export function GlowBoard() {
   const cancelParentHold = () => { if (parentTimer.current) clearTimeout(parentTimer.current); parentTimer.current = null; };
   useEffect(() => {
     if (!parentPrompt) return;
-    const dismiss = (event: PointerEvent) => { if (event.target instanceof Element && event.target.closest("[data-parent-prompt]")) return; setParentPrompt(false); };
+    const dismiss = (event: PointerEvent) => { if (event.target instanceof Element && event.target.closest("[data-parent-prompt]")) return; setParentPrompt(null); };
     const id = setTimeout(() => document.addEventListener("pointerdown", dismiss));
     return () => { clearTimeout(id); document.removeEventListener("pointerdown", dismiss); };
   }, [parentPrompt]);
@@ -160,7 +161,7 @@ export function GlowBoard() {
           <Button variant="outline" role="tab" id={`board-tab-${index}`} data-no-subtab-prompt data-drag-parent={index}
            data-drag-target={tabDrag.target?.child === null && tabDrag.target.target === index ? true : undefined}
            data-lifted={tabDrag.lifted === index ? true : undefined}
-           onPointerDown={event => { tabDrag.start(event, index); cancelParentHold(); if (index === titles.length - 1) parentTimer.current = setTimeout(() => setParentPrompt(true), 3000); }}
+           onPointerDown={event => { tabDrag.start(event, index); cancelParentHold(); parentTimer.current = setTimeout(() => { setParentPrompt({ index, stage: 1 }); setHoveredParent(null); }, 3000); }}
            onPointerUp={cancelParentHold} onPointerLeave={cancelParentHold} onPointerCancel={cancelParentHold}
           aria-label={`Dashboard ${index + 1}: ${title || "Title"}`} aria-selected={active === index}
            aria-controls={`board-panel-${index}`} className="glow-button board-tab h-auto min-h-6 w-auto px-1.5 py-0.5 text-[10px] whitespace-normal bg-background text-foreground hover:bg-background hover:text-foreground font-normal aria-selected:font-semibold" title={title || `Title ${index + 1}`}
@@ -209,14 +210,19 @@ export function GlowBoard() {
       </div>
       {(active === null ? 0 : board.dashboards[active]?.subTabs.length ?? 0) >= MAX_SUBTABS && <p className="text-[10px]">{MAX_SUBTABS} / {MAX_SUBTABS} subtabs</p>}
     </div>}
-    {parentPrompt && <div data-no-subtab-prompt data-parent-prompt role="dialog" aria-modal="false" aria-labelledby="add-parent-title" className="subtab-prompt glow-box">
-      <p id="add-parent-title">add parent tab?</p>
+    {parentPrompt && <div data-no-subtab-prompt data-parent-prompt role="dialog" aria-modal="false" aria-labelledby="parent-prompt-title" className="subtab-prompt glow-box">
+      <p id="parent-prompt-title">{parentPrompt.stage === 1 ? `delete ${titles[parentPrompt.index] || "Title"} tab?` : "are you sure?"}</p>
+      {parentPrompt.stage === 2 && (board.dashboards[parentPrompt.index]?.subTabs.length ?? 0) > 0 && <p className="text-[10px]">its sub tabs go too</p>}
       <div className="flex justify-center gap-3">
-        <Button variant="outline" className="glow-button h-7 px-3 text-xs" disabled={titles.length >= MAX_PARENTS}
-          onClick={() => { setBoard(addParent); setParentPrompt(false); }}>Yes</Button>
-        <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => setParentPrompt(false)}>No</Button>
+        <Button variant="outline" className="glow-button h-7 px-3 text-xs" disabled={titles.length <= 1} onClick={() => {
+          if (parentPrompt.stage === 1) return setParentPrompt({ ...parentPrompt, stage: 2 });
+          setBoard(previous => removeParent(previous, parentPrompt.index)); setPinnedParent(null); setParentPrompt(null);
+        }}>Yes</Button>
+        <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => setParentPrompt(null)}>No</Button>
       </div>
-      {titles.length >= MAX_PARENTS && <p className="text-[10px]">{MAX_PARENTS} / {MAX_PARENTS} tabs</p>}
+      {titles.length <= 1 && <p className="text-[10px]">the last tab stays</p>}
+      {parentPrompt.stage === 1 && parentPrompt.index === titles.length - 1 && titles.length < MAX_PARENTS &&
+        <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => { setBoard(addParent); setParentPrompt(null); }}>add a tab instead</Button>}
     </div>}
     {deletePrompt && <div data-no-subtab-prompt role="dialog" aria-modal="false" aria-labelledby="delete-subtab-title" className="subtab-prompt glow-box">
       <p id="delete-subtab-title">{deletePrompt.stage === 1 ? "delete sub tab?" : "are you sure?"}</p>
@@ -375,7 +381,7 @@ function useNoAccidentalSelection() {
 }
 
 const HELP: [string, string][] = [
-  ["Tabs", "Click a tab to open it, then type its name at the top. Drag tabs sideways to reorder them (on a phone: press and hold a tab until it lifts, then drag; swipe the row to see more tabs). + adds a tab."],
+  ["Tabs", "Click a tab to open it, then type its name at the top. Drag tabs sideways to reorder them (on a phone: press and hold a tab until it lifts, then drag; swipe the row to see more tabs). + adds a tab. Hold a tab for 3 seconds to delete it (it asks twice; its sub tabs go too)."],
   ["Sub tabs", "Click an open tab to see its sub tabs and + sub tab. Drag them up or down to reorder; hold one for 3 seconds to delete it."],
   ["Add things", "The square buttons on the right of a dashboard add pictures, videos, a bar graph, a progress bar or a note."],
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
