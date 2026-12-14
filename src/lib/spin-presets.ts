@@ -4,15 +4,16 @@ type Band = { r0: number; r1: number; seconds: number };
 type Spin = NonNullable<Photo["spins"]>[number];
 
 /**
- * Spin presets: instead of tuning every circle, all circles on a screen share one of three looks.
- * Each circle has 4–7 layers; a preset gives the layers their speeds (seconds per turn, negative = the other
- * way, 0 = still). Still layers cost nothing to draw, so every preset keeps a couple of them.
- * Each circle starts the pattern at a different layer, so neighbours don't move in lockstep.
+ * Spin presets: three saved random settings for every circle on a screen. In each one, every layer of every
+ * circle turns (none stand still) at its own scattered speed and direction. The speeds come from a fixed seed
+ * (setting + circle id + layer), so a setting is the same on every visit and device and nothing extra is stored;
+ * switching is one button and costs only CSS rotations, the cheapest kind of animation for the browser.
+ * min/max: seconds per full turn; lower is faster.
  */
 export const SPIN_PRESETS = [
-  { name: "Drift", seconds: [20, -28, 0, 24, -18, 0, 32] },
-  { name: "Clockwork", seconds: [10, -10, 14, 0, -14, 12, 0] },
-  { name: "Surge", seconds: [5, -7, 0, 6, -9, 0, 4] },
+  { name: "Drift", seed: 0x9e3779b1, min: 6, max: 16 },
+  { name: "Clockwork", seed: 0x85ebca6b, min: 4, max: 11 },
+  { name: "Surge", seed: 0xc2b2ae35, min: 2, max: 7 },
 ] as const;
 export const MIN_LAYERS = 4, MAX_LAYERS = 7;
 
@@ -35,19 +36,32 @@ export function layersOf(bands: { r0: number; r1: number }[] | undefined, r: num
 
 /** Preset -1 = every layer still (spinning off; the layers are kept). */
 export const SPIN_OFF = -1;
-/** The circle's layers with the preset's speeds, starting the pattern at `offset`. */
-export function presetBands(spin: Spin, preset: number, offset: number): Band[] {
-  const pattern = preset === SPIN_OFF ? [0] : SPIN_PRESETS[preset % SPIN_PRESETS.length]!.seconds;
-  return layersOf(spin.bands, spin.r).map((layer, i) => ({ ...layer, seconds: pattern[(i + offset) % pattern.length]! }));
+/** A repeatable random number in [0, 1) from a text key (FNV-1a hash, then a mix). */
+function seeded(key: string, seed: number): number {
+  let h = seed >>> 0;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+/** The circle's 4–7 layers with this setting's speeds; `key` names the circle (picture id + circle number). */
+export function presetBands(spin: Spin, preset: number, key: string): Band[] {
+  const layers = layersOf(spin.bands, spin.r);
+  if (preset === SPIN_OFF) return layers.map(l => ({ ...l, seconds: 0 }));
+  const p = SPIN_PRESETS[preset % SPIN_PRESETS.length]!;
+  return layers.map((layer, i) => {
+    const turn = p.min + seeded(`${key}:${i}`, p.seed) * (p.max - p.min);
+    const way = seeded(`${key}:${i}:way`, p.seed) < 0.5 ? -1 : 1;
+    return { ...layer, seconds: way * Math.round(turn * 10) / 10 };
+  });
 }
 
 /** Give every spinning circle in these pictures the preset's layer speeds. */
 export function applyPreset(photos: Photo[], preset: number): Photo[] {
-  let n = 0;
   return photos.map(photo => {
     const spins = photo.spins ?? (photo.spin ? [photo.spin] : []);
     if (!spins.length) return photo;
-    return { ...photo, spin: undefined, spins: spins.map(spin => ({ ...spin, bands: presetBands(spin, preset, n++) })) };
+    return { ...photo, spin: undefined, spins: spins.map((spin, i) => ({ ...spin, bands: presetBands(spin, preset, `${photo.id}:${i}`) })) };
   });
 }
 
@@ -55,7 +69,8 @@ export function applyPreset(photos: Photo[], preset: number): Photo[] {
 export function currentPreset(photos: Photo[]): number {
   const speeds = photos.flatMap(p => (p.spins ?? []).flatMap(s => (s.bands ?? []).map(b => b.seconds)));
   if (speeds.length && speeds.every(s => s === 0)) return SPIN_OFF;
-  const found = SPIN_PRESETS.findIndex(p => speeds.length > 0 && speeds.every(s => (p.seconds as readonly number[]).includes(s)));
+  const same = (a: Photo[], b: Photo[]) => a.every((p, i) => JSON.stringify(p.spins ?? []) === JSON.stringify(b[i]!.spins ?? []));
+  const found = SPIN_PRESETS.findIndex((_, i) => same(photos, applyPreset(photos, i)));
   return Math.max(0, found);
 }
 
@@ -90,8 +105,9 @@ export function splitCircles(photo: Photo, preset: number, newId: () => string):
     const visX = photo.flipped ? photo.width - relX - w : relX;
     const dx = visX + w / 2 - photo.width / 2, dy = relY + h / 2 - H / 2;
     const cx = photo.x + photo.width / 2 + dx * cos - dy * sin, cy = photo.y + H / 2 + dx * sin + dy * cos;
-    return { id: newId(), src: photo.src, x: cx - w / 2, y: cy - h / 2, width: w, ratio: w / h, rotation: photo.rotation, flipped: photo.flipped, crop,
-      spins: [{ cx: spin.cx, cy: spin.cy, r: spin.r, seconds: spin.seconds, bands: presetBands(spin, preset, i) }] };
+    const id = newId();
+    return { id, src: photo.src, x: cx - w / 2, y: cy - h / 2, width: w, ratio: w / h, rotation: photo.rotation, flipped: photo.flipped, crop,
+      spins: [{ cx: spin.cx, cy: spin.cy, r: spin.r, seconds: spin.seconds, bands: presetBands(spin, preset, `${id}:0`) }] };
   });
   return [{ ...photo, spin: undefined, spins: [] }, ...pieces];
 }

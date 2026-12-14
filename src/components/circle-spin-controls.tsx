@@ -58,7 +58,7 @@ export function CircleSpinControls({ photo, selected, scale, onChange, preset }:
     const i = activeIndex(c);
     if (i >= 0) return onChange(spins.filter((_, j) => j !== i));
     setBusy(true);
-    try { const spin = { ...c, seconds: 60, bands: await findRings(photo.src, c) }; onChange([...spins, { ...spin, bands: presetBands(spin, preset, spins.length) }]); } finally { setBusy(false); }
+    try { const spin = { ...c, seconds: 60, bands: await findRings(photo.src, c) }; onChange([...spins, { ...spin, bands: presetBands(spin, preset, `${photo.id}:${spins.length}`) }]); } finally { setBusy(false); }
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 

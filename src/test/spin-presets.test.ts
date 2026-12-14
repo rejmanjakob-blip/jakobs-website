@@ -14,11 +14,14 @@ describe("spin presets", () => {
     expect(merged[0]!.r0).toBe(0);
     expect(merged.at(-1)!.r1).toBe(12);
   });
-  it("gives every circle the same preset and recognises it", () => {
+  it("moves every layer within the setting's speed range, differently per circle, and recognises the setting", () => {
     const styled = applyPreset([photo()], 2);
-    const speeds = styled[0]!.spins!.flatMap(s => s.bands!.map(b => b.seconds));
-    expect(speeds.every(s => (SPIN_PRESETS[2].seconds as readonly number[]).includes(s))).toBe(true);
+    const [a, b] = styled[0]!.spins!.map(s => s.bands!.map(band => band.seconds));
+    for (const t of [...a!, ...b!]) { expect(Math.abs(t)).toBeGreaterThanOrEqual(SPIN_PRESETS[2].min); expect(Math.abs(t)).toBeLessThanOrEqual(SPIN_PRESETS[2].max); }
+    expect(a).not.toEqual(b);
     expect(currentPreset(styled)).toBe(2);
+    expect(applyPreset([photo()], 2)).toEqual(styled); // the same every time
+    expect(currentPreset(applyPreset([photo()], 1))).toBe(1);
   });
   it("splits a picture into one piece per circle, each placed where its circle was", () => {
     const [rest, a, b] = splitCircles(photo(), 0, () => "new");
