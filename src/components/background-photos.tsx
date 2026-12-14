@@ -191,9 +191,12 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
           <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />
           {/* Spinning cut-out: the same picture clipped to its circle, rotating around the circle's centre. */}
           {spinsOf(photo).flatMap((spin, s) => (spin.bands ?? [{ r0: 0, r1: spin.r, seconds: spin.seconds }]).filter(band => band.seconds !== 0).map((band, k) => {
-            const x = spin.cx * fw, y = spin.cy * fh;
-            return <img key={`${s}-${k}`} src={photo.src} alt="" aria-hidden="true" draggable={false} className="photo-spin" style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none",
-              clipPath: ringClip(x, y, band.r0 * fw, band.r1 * fw), transformOrigin: `${x}px ${y}px`, animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }} />;
+            // Only a square around the ring spins (not a full copy of the picture), so each spinning layer stays small.
+            const x = spin.cx * fw, y = spin.cy * fh, R = band.r1 * fw;
+            return <div key={`${s}-${k}`} aria-hidden="true" className="photo-spin" style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: -c.left * fw + x - R, top: -c.top * fh + y - R,
+              clipPath: ringClip(R, R, band.r0 * fw, R), animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }}>
+              <img src={photo.src} alt="" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: R - x, top: R - y, maxWidth: "none" }} />
+            </div>;
           }))}
         </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}

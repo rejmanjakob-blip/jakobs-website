@@ -400,8 +400,10 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 
 /* Spinning HUD rings in a row just left of the zoom buttons (placed by HudRings). */
 .hud-rings { position: absolute; z-index: 34; right: 190px; bottom: 20px; opacity: 0; transition: opacity 200ms;
-  display: flex; gap: 8px; pointer-events: none; color: var(--foreground); filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
-.hud-ring { width: 26px; height: 26px; animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+  display: flex; gap: 8px; pointer-events: none; color: var(--foreground); }
+/* The glow sits on each spinning ring (drawn once, then just turned) rather than on the row, which redrew it every frame. */
+.hud-ring { display: block; width: 26px; height: 26px; animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+.hud-ring-art { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
 @keyframes hud-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767px) { .hud-ring { width: 15px; height: 15px; } .hud-rings { gap: 3px; } }
 

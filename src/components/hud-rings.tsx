@@ -27,7 +27,8 @@ export function HudRings() {
   useEffect(() => {
     const el = row.current;
     if (!el) return;
-    let frame = 0, lastPlace = 0;
+    let lastPlace = 0;
+    let breathing: { animation: Animation; low: number; high: number; period: number; i: number }[] = [];
     const place = () => {
       // Line up just left of whichever zoom buttons are showing (home or dashboard).
       const zoom = [...document.querySelectorAll<HTMLElement>(".zoom-controls")].find(z => z.offsetParent);
@@ -38,27 +39,28 @@ export function HudRings() {
       el.style.bottom = `${Math.round(shell.bottom - z.bottom + (z.height - el.offsetHeight) / 2)}px`;
       el.style.opacity = "1";
     };
-    const tick = (now: number) => {
+    const tick = () => {
+      if (document.hidden) return;
+      const now = performance.now();
       // Breathing rings: playback rate eases smoothly between their slowest multiple and 2× their base speed.
-      el.querySelectorAll<SVGSVGElement>(".hud-ring").forEach((ring, i) => {
-        const spec = RINGS[i];
-        const period = spec?.breathe ?? 0;
-        if (!spec || !period) return;
-        const low = "slowest" in spec ? spec.slowest : 1, high = "fastest" in spec ? spec.fastest : 2;
-        const animation = ring.getAnimations?.()[0];
-        if (animation) animation.playbackRate = (low + high) / 2 + ((high - low) / 2) * Math.sin((now / 1000) * (2 * Math.PI / period) + i);
+      // Updated ~12×/s from a cached list (not every frame): the spin itself stays smooth, and the page does far less work.
+      if (!breathing.length) breathing = [...el.querySelectorAll<HTMLElement>(".hud-ring")].flatMap((ring, i) => {
+        const spec = RINGS[i], animation = ring.getAnimations?.()[0];
+        if (!spec?.breathe || !animation) return [];
+        return [{ animation, low: "slowest" in spec ? spec.slowest : 1, high: "fastest" in spec ? spec.fastest : 2, period: spec.breathe, i }];
       });
+      for (const b of breathing) b.animation.playbackRate = (b.low + b.high) / 2 + ((b.high - b.low) / 2) * Math.sin((now / 1000) * (2 * Math.PI / b.period) + b.i);
       if (now - lastPlace > 400) { lastPlace = now; place(); }
-      frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
+    tick();
+    const timer = window.setInterval(tick, 83);
     window.addEventListener("resize", place);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", place); };
+    return () => { window.clearInterval(timer); window.removeEventListener("resize", place); };
   }, []);
   return <div ref={row} className="hud-rings" aria-hidden="true">
-    {RINGS.map((ring, i) => <svg key={ring.name} viewBox="0 0 100 100" className="hud-ring" style={{ animationDuration: `${ring.seconds}s` }}>
+    {RINGS.map((ring, i) => <span key={ring.name} className="hud-ring" style={{ animationDuration: `${ring.seconds}s` }}><svg viewBox="0 0 100 100" className="hud-ring-art">
       <HudRing variant={i % 3} />
-    </svg>)}
+    </svg></span>)}
   </div>;
 }
 
