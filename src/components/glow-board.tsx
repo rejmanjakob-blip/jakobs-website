@@ -11,7 +11,7 @@ import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
 import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
-import { BoardLinesContext, boardLines, newLedgerBox } from "@/components/ledger-box";
+import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newLedgerBox, type TabPlace } from "@/components/ledger-box";
 import { DashboardView } from "@/components/dashboard-view";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
@@ -144,7 +144,13 @@ export function GlowBoard() {
   const homePhotos = useBackgroundPhotos({ photos: board.homePhotos, onChange: homePhotos => setBoard(previous => ({ ...previous, homePhotos })), centered: true });
   const domains = useMemo(() => domainProgress(board), [board]); // live, read-only overview for home
   const lines = useMemo(() => boardLines(board), [board]); // summary lines (A1) add up A1.x across the board
-  return <MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground">
+  // Scoreboard circles open the A1 … A6 subtabs; on those subtabs a back circle returns to the Scoreboard's tab.
+  const places = useMemo(() => jumpPlaces(board, lines), [board, lines]);
+  const openPlace = useCallback((place: TabPlace) => setBoard(previous => ({ ...previous, active: place.parent, activeSubtab: place.child })), []);
+  const jump = useMemo(() => ({ targets: places.targets, open: openPlace }), [places, openPlace]);
+  const activeCode = active !== null && board.activeSubtab !== null ? board.dashboards[active]?.subTabs[board.activeSubtab]?.title.trim().toUpperCase() : undefined;
+  const backTo = activeCode ? places.homes.get(activeCode) : undefined;
+  return <MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><JumpContext.Provider value={jump}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground">
     <nav aria-label="Dashboard tabs" className="board-navigation">
       <Button variant="outline" size="icon" aria-label="Home" title="Home" aria-pressed={active === null}
         className="glow-button home-button h-6 w-7 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setActive(null)}><Moon strokeWidth={active === null ? 2 : 1.5} /></Button>
@@ -236,9 +242,12 @@ export function GlowBoard() {
         <Dashboard state={subtab} parentTitle={parent.title || "Title"} index={index} child={child} onUpdate={updateDashboard} />
       </div>)}
     </div>)}
+    {backTo && <button type="button" className="jump-back" aria-label={`Back to ${board.dashboards[backTo.parent]?.title || "the summary"}`} title="Back to the scoreboard" onClick={() => openPlace(backTo)}>
+      <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="20" cy="20" r="17" strokeWidth="1.5" /><path d="M23 13l-7 7 7 7" strokeWidth="2" /></svg>
+    </button>}
     <HudRings />
     <GlitchMark />
-  </div></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider>;
+  </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider>;
 }
 
 type Item = MetricState & { text: string };

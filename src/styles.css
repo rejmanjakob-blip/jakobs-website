@@ -522,3 +522,11 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
   .domain-ring { min-width: 0; gap: 3px; } .domain-ring svg { width: 24px; height: 24px; } .domain-ring-label { font-size: 8px; } }
 /* Summary line (e.g. A1): live net of its A1.x lines, read-only. */
 .ledger-net { display: block; font-weight: 700; border-style: dashed; }
+/* Scoreboard circles (A1 … A6) that open each code's subtab, and the back circle on those subtabs. */
+.ledger-jumps { display: flex; gap: 2px; }
+.ledger-jump { flex: 1 1 0; min-width: 0; display: grid; place-items: center; padding: 2px 0; background: transparent; color: var(--foreground); cursor: pointer; touch-action: manipulation; }
+.ledger-jump span { display: grid; place-items: center; width: 2.6em; height: 2.6em; border: 1px solid var(--foreground); border-radius: 999px; font-weight: 700; letter-spacing: 0.04em; box-shadow: var(--glow); }
+.ledger-jump:hover span, .ledger-jump:focus-visible span { background: var(--foreground); color: var(--background); }
+.jump-back { position: absolute; z-index: 36; left: max(12px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 44px; height: 44px; padding: 4px;
+  background: transparent; color: var(--foreground); cursor: pointer; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.6)); touch-action: manipulation; }
+.jump-back svg { width: 100%; height: 100%; }

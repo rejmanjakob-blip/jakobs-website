@@ -10,6 +10,24 @@ export function boardLines(board: BoardState): Line[] {
   return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => l.rows));
 }
 
+export type TabPlace = { parent: number; child: number | null };
+/**
+ * Jumps between a summary and its codes: `targets` maps a code (A1) to the subtab titled with it;
+ * `homes` maps a code to the tab holding its summary line (e.g. the Scoreboard on Money).
+ */
+export function jumpPlaces(board: BoardState, lines: Line[]) {
+  const targets = new Map<string, TabPlace>(), homes = new Map<string, TabPlace>();
+  board.dashboards.forEach((d, parent) => {
+    d.subTabs.forEach((s, child) => { const code = s.title.trim().toUpperCase(); if (code && !targets.has(code)) targets.set(code, { parent, child }); });
+    [d, ...d.subTabs].forEach((page, i) => page.ledgers.forEach(l => l.rows.forEach(r => {
+      const code = summaryCode(r.key).toUpperCase();
+      if (code && !homes.has(code) && netOf(r.key, lines)) homes.set(code, { parent, child: i === 0 ? null : i - 1 });
+    })));
+  });
+  return { targets, homes };
+}
+export const JumpContext = createContext<{ targets: Map<string, TabPlace>; open: (place: TabPlace) => void } | null>(null);
+
 /** The code at the start of a line's code field: "A1 Car earner" → "A1". */
 export function summaryCode(key: string) { return key.trim().split(/\s+/)[0] ?? ""; }
 
@@ -78,6 +96,9 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
   const summary = box.rows.length > 0 && box.rows.every(r => nets.get(r.id));
   const rows = summary ? [...shown].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })) : shown;
   const all = box.rows.map(r => nets.get(r.id)!);
+  // A summary box gets one circle per code that has its own subtab (A1 … A6), opening that subtab.
+  const jump = useContext(JumpContext);
+  const jumps = summary && jump ? rows.flatMap(r => { const code = summaryCode(r.key).toUpperCase(), place = jump.targets.get(code); return place ? [{ code, place }] : []; }).filter((j, i, a) => a.findIndex(x => x.code === j.code) === i) : [];
   const total = box.total === false ? null : summary ? plainMoney(all.reduce((a, n) => a + n.sum, 0), all.every(n => n.monthly)) : ledgerTotal(shown);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
@@ -86,6 +107,10 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
     <TitleAlignButton centered={box.centered === true} label={box.label || `Dashboard box ${n}`} onToggle={() => onChange({ centered: !box.centered })} />
     <input aria-label={`Dashboard box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })} placeholder="Title"
       style={{ fontSize: 9 * k, textAlign: box.centered ? "center" : "left" }} className="box-title bg-transparent font-semibold uppercase leading-tight tracking-widest outline-none" />
+    {jumps.length > 0 && <div className="ledger-jumps" role="group" aria-label="Open a tab" style={{ fontSize: 9 * k }} onPointerDown={stop}>
+      {jumps.map(({ code, place }) => <button key={code} type="button" className="ledger-jump" aria-label={`Open ${code}`} title={`Open ${code}`}
+        onPointerUp={stop} onClick={e => { stop(e); jump!.open(place); }}><span>{code}</span></button>)}
+    </div>}
     <div className="ledger-rows" style={{ fontSize: 10 * k }} onPointerDown={stop}>
       {rows.map(row => <div key={row.id} className="ledger-row" data-highlight={row.highlight ? "" : undefined}>
         <button type="button" className="ledger-mark" aria-pressed={row.highlight === true} aria-label={`${row.highlight ? "Unhighlight" : "Highlight"} ${row.key || "line"}`}
