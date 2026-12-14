@@ -34,6 +34,9 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
   const update = (id: string, changes: Partial<Photo>) => setPhotos(list => list.map(photo => photo.id === id ? { ...photo, ...changes } : photo));
+  // "All" mode: moving or resizing one picture moves or resizes every picture on the screen (videos excluded).
+  const [all, setAll] = useState(false);
+  const updateMany = (changes: Map<string, Partial<Photo>>) => setPhotos(list => list.map(photo => changes.has(photo.id) ? { ...photo, ...changes.get(photo.id) } : photo));
   // Split a picture into one small picture per spinning circle (inserted just above it); the picture stays, still.
   // Circles come from its spins, or (none yet) are found in the image; each piece spins in 4–7 layers.
   const split = async (id: string) => {
@@ -114,7 +117,7 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     const size = (grp: string) => list.filter(p => p.video && groupOf(p) === grp).length;
     if (size(g) + size(tg) > MAX_GROUP) return list.map(p => p.video && groupOf(p) === g ? { ...p, titleX: x, titleY: y } : p);
     return list.map(p => p.video && (groupOf(p) === g || groupOf(p) === tg) ? { ...p, group: tg, titleX: target.titleX ?? target.x, titleY: target.titleY ?? target.y, title: target.title, collapsed: true } : p); });
-  return { photos, selected, select, update, split, duplicate, restyle, add, addVideo, collapseGroup, openGroup, updateGroup, snap, remove: (id: string) => { setPhotos(list => list.filter(photo => photo.id !== id)); select(null); } };
+  return { photos, selected, select, update, updateMany, all, setAll, split, duplicate, restyle, add, addVideo, collapseGroup, openGroup, updateGroup, snap, remove: (id: string) => { setPhotos(list => list.filter(photo => photo.id !== id)); select(null); } };
 }
 
 type Editor = ReturnType<typeof useBackgroundPhotos>;
@@ -125,7 +128,7 @@ export const MediaHiddenContext = createContext(false);
 export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 1 }: { editor: Editor; centered?: boolean; scale?: number }) {
   const hidden = useContext(MediaHiddenContext);
   const editor = hidden ? { ...rawEditor, photos: rawEditor.photos.filter(p => p.video).map(p => p.collapsed ? p : { ...p, collapsed: true, titleX: p.titleX ?? p.x, titleY: p.titleY ?? p.y }), selected: null } : rawEditor;
-  const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean } | null>(null);
+  const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean; group?: Photo[] | undefined } | null>(null);
   const taps = useRef<{ id: string; times: number[] } | null>(null);
   useEffect(() => {
     const cancel = () => { gesture.current = null; taps.current = null; };
@@ -159,7 +162,7 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
         const horizontal = event.clientX - rect.left <= edge ? -1 : rect.right - event.clientX <= edge ? 1 : 0;
         const vertical = event.clientY - rect.top <= edge ? -1 : rect.bottom - event.clientY <= edge ? 1 : 0;
         if (cutting === photo.id) { gesture.current = { id: photo.id, corner: null, side: { x: horizontal, y: vertical }, x: event.clientX, y: event.clientY, photo, moved: false }; return; }
-        gesture.current = { id: photo.id, corner: horizontal && vertical ? { x: horizontal, y: vertical } : null, x: event.clientX, y: event.clientY, photo, moved: false };
+        gesture.current = { id: photo.id, corner: horizontal && vertical ? { x: horizontal, y: vertical } : null, x: event.clientX, y: event.clientY, photo, moved: false, group: editor.all && !photo.video ? editor.photos.filter(p => !p.video && p.id !== photo.id) : undefined };
       }}
       onPointerMove={event => {
         const drag = gesture.current;
@@ -192,11 +195,19 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
           editor.update(photo.id, { crop: n, width, ratio: width / (fullH * (1 - n.top - n.bottom)), x: drag.photo.x + (n.left - c.left) * fullW, y: drag.photo.y + (n.top - c.top) * fullH });
           return;
         }
-        if (!drag.corner) editor.update(photo.id, { x: drag.photo.x + dx, y: drag.photo.y + dy });
-        else {
+        const group = drag.group;
+        if (!drag.corner) {
+          const own = { x: drag.photo.x + dx, y: drag.photo.y + dy };
+          if (!group) { editor.update(photo.id, own); return; }
+          editor.updateMany(new Map<string, Partial<Photo>>([[photo.id, own], ...group.map(p => [p.id, { x: p.x + dx, y: p.y + dy }] as [string, Partial<Photo>])]));
+        } else {
           const ratio = drag.photo.ratio;
-          const width = Math.max(40, Math.min(3000, drag.photo.width + (drag.corner.x * dx + drag.corner.y * dy / ratio) / (1 + 1 / ratio ** 2)));
-          editor.update(photo.id, { width, x: drag.photo.x + (drag.corner.x < 0 ? drag.photo.width - width : 0), y: drag.photo.y + (drag.corner.y < 0 ? (drag.photo.width - width) / ratio : 0) });
+          const width = Math.max(group ? 8 : 40, Math.min(3000, drag.photo.width + (drag.corner.x * dx + drag.corner.y * dy / ratio) / (1 + 1 / ratio ** 2)));
+          const own = { width, x: drag.photo.x + (drag.corner.x < 0 ? drag.photo.width - width : 0), y: drag.photo.y + (drag.corner.y < 0 ? (drag.photo.width - width) / ratio : 0) };
+          if (!group) { editor.update(photo.id, own); return; }
+          // Every other picture scales by the same factor around its own centre.
+          const factor = width / drag.photo.width;
+          editor.updateMany(new Map<string, Partial<Photo>>([[photo.id, own], ...group.map(p => { const w = Math.max(8, p.width * factor); return [p.id, { width: w, x: p.x + (p.width - w) / 2, y: p.y + (p.width - w) / p.ratio / 2 }] as [string, Partial<Photo>]; })]));
         }
       }}
       onPointerUp={event => {
@@ -231,6 +242,7 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
       <button type="button" aria-label="Rotate" title="Rotate" onClick={() => editor.update(selectedPhoto.id, { rotation: (selectedPhoto.rotation + 90) % 360 })}>⟳</button>
       <button type="button" aria-label="Flip" title="Flip" onClick={() => editor.update(selectedPhoto.id, { flipped: !selectedPhoto.flipped })}>⇋</button>
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
+      <button type="button" aria-label="All pictures" title="All: moving or resizing this picture moves or resizes every picture here" aria-pressed={editor.all} className={editor.all ? "is-on" : ""} onClick={() => editor.setAll(!editor.all)}>All</button>
       <button type="button" aria-label="Duplicate" title="Duplicate: a copy beside it" onClick={() => editor.duplicate(selectedPhoto.id)}>⧉</button>
       {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own spinning picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
     </div>}

@@ -5,7 +5,7 @@ Saves and uploaded videos live on the user's computer in `saves/` (git-ignored),
 
 ## Rules
 
-- Keep photo editing in a dedicated background-photo module; render photos beneath opaque dashboard controls so movement and formatting never cover text or inputs.
+- Keep photo editing in a dedicated background-photo module; render photos beneath opaque dashboard controls so movement and formatting never cover text or inputs. The picture toolbar's All toggle makes one move or corner-resize apply to every picture on that screen (each scaled around its own centre).
 - Keep main and mini note groups unframed with shared proportional width calculations, wrapping the mini group above-left on narrow screens to preserve the original four-note row.
 - Keep dashboard tabs mounted with independent state in the glow-board module; collect all home and dashboard content into explicit snapshots for save and restore.
 - Keep home photo state mounted alongside dashboard state and reuse the photo module's insertion and pointer gestures so every screen has the same editing behavior.
