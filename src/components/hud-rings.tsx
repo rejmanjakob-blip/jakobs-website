@@ -81,3 +81,21 @@ function HudRing({ variant }: { variant: number }) {
     <circle cx="50" cy="50" r="1.8" fill="currentColor" stroke="none" />
   </g>;
 }
+
+/** Home-only overview: one thin ring per parent tab, its arc showing that domain's average completion. Tap opens the tab. */
+export function DomainRings({ domains, onOpen }: { domains: { title: string; percent: number; counted: number }[]; onOpen: (index: number) => void }) {
+  const length = 2 * Math.PI * 40;
+  return <nav aria-label="Domains" className="domain-rings">
+    {domains.map((domain, index) => {
+      const percent = Math.round(domain.percent), name = domain.title || `Title ${index + 1}`;
+      return <button key={index} type="button" className="domain-ring" title={`${name}: ${percent}% (${domain.counted} boxes)`} aria-label={`Open ${name}, ${percent}% complete`} onClick={() => onOpen(index)}>
+        <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor">
+          <circle cx="50" cy="50" r="40" strokeWidth="2" opacity="0.3" />
+          <circle cx="50" cy="50" r="40" strokeWidth="6" strokeDasharray={`${(percent / 100) * length} ${length}`} transform="rotate(-90 50 50)" />
+          <circle cx="50" cy="50" r="31" strokeWidth="2.4" strokeDasharray="0.7 2.4" opacity="0.7" />
+        </svg>
+        <span className="domain-ring-label"><span className="truncate">{name}</span><span>{percent}%</span></span>
+      </button>;
+    })}
+  </nav>;
+}

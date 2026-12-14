@@ -30,3 +30,5 @@
 - [x] Show complete bar and paragraph titles.
 - [x] Autosave changes to the opened slot and restore the last board/view after refresh.
 - [x] Test autosave, slot switching and refresh restoration; live Cloud verification requires the workspace session unavailable in the local browser.- [x] Insert buttons for progress bars and paragraphs; dashboard page zoom + drag
+
+- [x] Add a read-only Domains overview to home: one ring per parent tab showing average box completion (subtabs included); tap opens the tab.

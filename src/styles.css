@@ -511,3 +511,12 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
     content: ""; position: absolute; left: 50%; top: 50%; border-radius: 999px;
     width: max(100%, calc(44px / var(--board-zoom, 1))); height: max(100%, calc(44px / var(--board-zoom, 1))); transform: translate(-50%, -50%); }
 }
+
+/* Home "Domains" overview: one thin ring per parent tab down the left edge (HUD ring style). */
+.domain-rings { position: absolute; z-index: 20; left: max(8px, env(safe-area-inset-left)); top: 52px; display: flex; flex-direction: column; gap: 2px; pointer-events: none;
+  color: var(--foreground); filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
+.domain-ring { pointer-events: auto; display: flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; max-width: 128px; padding: 2px 4px 2px 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.domain-ring svg { width: 34px; height: 34px; flex-shrink: 0; }
+.domain-ring-label { display: flex; flex-direction: column; min-width: 0; font-size: 10px; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.05em; }
+@media (max-width: 767px) { .domain-rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); right: max(8px, env(safe-area-inset-right)); gap: 0 2px; }
+  .domain-ring { min-width: 0; gap: 3px; } .domain-ring svg { width: 24px; height: 24px; } .domain-ring-label { font-size: 8px; } }

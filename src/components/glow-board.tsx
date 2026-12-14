@@ -13,7 +13,8 @@ import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
 import { newLedgerBox } from "@/components/ledger-box";
 import { DashboardView } from "@/components/dashboard-view";
-import { HudRings } from "@/components/hud-rings";
+import { DomainRings, HudRings } from "@/components/hud-rings";
+import { domainProgress } from "@/lib/domain-progress";
 import { GlitchMark } from "@/components/glitch-mark";
 import horusEye from "@/assets/horus-eye.png";
 
@@ -141,6 +142,7 @@ export function GlowBoard() {
   }, [parentPrompt]);
   const titles = board.dashboards.map(dashboard => dashboard.title);
   const homePhotos = useBackgroundPhotos({ photos: board.homePhotos, onChange: homePhotos => setBoard(previous => ({ ...previous, homePhotos })), centered: true });
+  const domains = useMemo(() => domainProgress(board), [board]); // live, read-only overview for home
   return <MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground">
     <nav aria-label="Dashboard tabs" className="board-navigation">
       <Button variant="outline" size="icon" aria-label="Home" title="Home" aria-pressed={active === null}
@@ -221,6 +223,7 @@ export function GlowBoard() {
     </div>}
     <main aria-label="Home" hidden={active !== null} className={active === null ? "relative isolate flex flex-1 items-center justify-center overflow-hidden p-6" : "hidden"}>
       <HomePhotoScene editor={homePhotos} view={board.homeView} onViewChange={homeView => setBoard(previous => ({ ...previous, homeView }))} />
+      {!homePhotos.selected && <DomainRings domains={domains} onOpen={index => setActive(index)} />}
     </main>
     {board.dashboards.map((parent, index) => <div key={index} className={active === index ? "flex min-h-0 flex-1 flex-col" : "hidden"} hidden={active !== index}>
       <div role="tabpanel" id={`board-panel-${index}`} aria-labelledby={`board-tab-${index}`} hidden={board.activeSubtab !== null}
