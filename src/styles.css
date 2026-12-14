@@ -522,12 +522,15 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 }
 
 /* Home "Domains" overview: one thin ring per parent tab down the left edge (HUD ring style). */
-.domain-rings { position: absolute; z-index: 20; left: max(8px, env(safe-area-inset-left)); top: 52px; display: flex; flex-direction: column; gap: 2px; pointer-events: none;
+/* Desktop: a column centred on the left edge (equal 52px margins top and bottom, so it sits at the page's middle). */
+.domain-rings { position: absolute; z-index: 20; left: max(8px, env(safe-area-inset-left)); top: 52px; bottom: max(52px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 2px; pointer-events: none;
   color: var(--foreground); filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
 .domain-ring { pointer-events: auto; display: flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; max-width: 128px; padding: 2px 4px 2px 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .domain-ring svg { width: 34px; height: 34px; flex-shrink: 0; }
 .domain-ring-label { display: flex; flex-direction: column; min-width: 0; font-size: 10px; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.05em; }
-@media (max-width: 767px) { .domain-rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); right: max(8px, env(safe-area-inset-right)); gap: 0 2px; }
+/* Short, wide screens (a phone on its side): two columns so all nine fit between the top bar and the bottom, still centred on the left. */
+@media (min-width: 768px) and (max-height: 540px) { .domain-rings { top: 88px; display: grid; grid-template-columns: repeat(2, max-content); grid-auto-rows: 44px; align-content: center; column-gap: 8px; } }
+@media (max-width: 767px) { .domain-rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); right: max(8px, env(safe-area-inset-right)); bottom: auto; gap: 0 2px; }
   .domain-ring { min-width: 0; gap: 3px; } .domain-ring svg { width: 24px; height: 24px; } .domain-ring-label { font-size: 8px; } }
 /* Summary line (e.g. A1): live net of its A1.x lines, read-only. */
 .ledger-net { display: block; font-weight: 700; border-style: dashed; }
