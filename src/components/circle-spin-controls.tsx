@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { findCircles, findRings, type SpinCircle } from "@/lib/find-circle";
 import type { Photo } from "@/components/background-photos";
+import { presetBands } from "@/lib/spin-presets";
 
 export type Spin = NonNullable<Photo["spin"]>;
 /** All spinning circles of a picture (older saves kept a single `spin`). */
@@ -8,12 +9,12 @@ export const spinsOf = (photo: Photo): Spin[] => photo.spins ?? (photo.spin ? [p
 
 /**
  * Hover a round shape inside a picture and a small button appears on it: ◎ starts that circle spinning
- * (its rings each still or at their own speed), pressing it again stops it, and ⚙ opens the ring speeds.
+ * in 4–7 layers moving to the screen's shared spin preset; pressing it again stops it.
  * On touch screens the buttons show on every circle of the selected picture.
  */
-export function CircleSpinControls({ photo, selected, scale, onChange, onRings }: {
-  photo: Photo; selected: boolean; scale: number;
-  onChange: (spins: Spin[]) => void; onRings: (index: number) => void;
+export function CircleSpinControls({ photo, selected, scale, onChange, preset }: {
+  photo: Photo; selected: boolean; scale: number; preset: number;
+  onChange: (spins: Spin[]) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [circles, setCircles] = useState<SpinCircle[] | null>(null);
@@ -57,7 +58,7 @@ export function CircleSpinControls({ photo, selected, scale, onChange, onRings }
     const i = activeIndex(c);
     if (i >= 0) return onChange(spins.filter((_, j) => j !== i));
     setBusy(true);
-    try { onChange([...spins, { ...c, seconds: 60, bands: await findRings(photo.src, c) }]); } finally { setBusy(false); }
+    try { const spin = { ...c, seconds: 60, bands: await findRings(photo.src, c) }; onChange([...spins, { ...spin, bands: presetBands(spin, preset, spins.length) }]); } finally { setBusy(false); }
   };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
@@ -70,7 +71,6 @@ export function CircleSpinControls({ photo, selected, scale, onChange, onRings }
         <button type="button" disabled={busy} aria-pressed={active >= 0} className={active >= 0 ? "is-on" : ""}
           aria-label={active >= 0 ? "Stop this circle spinning" : "Spin this circle"} title={active >= 0 ? "Stop spinning" : "Spin this circle"}
           onClick={() => void toggle(c)}>◎<span>{active >= 0 ? "Stop" : "Spin"}</span></button>
-        {active >= 0 && <button type="button" aria-label="Ring speeds for this circle" title="Ring speeds" onClick={() => onRings(active)}>⚙</button>}
       </div>;
     })}
   </div>;

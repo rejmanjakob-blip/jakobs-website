@@ -3,9 +3,9 @@ import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
-import { ringClip } from "@/lib/find-circle";
+import { findCircles, findRings, ringClip } from "@/lib/find-circle";
 import { CircleSpinControls, spinsOf } from "@/components/circle-spin-controls";
-import { SpinRingsDialog } from "@/components/spin-rings-dialog";
+import { applyPreset, currentPreset, splitCircles, SPIN_PRESETS } from "@/lib/spin-presets";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
 export type Photo = { spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
@@ -33,6 +33,23 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
   const update = (id: string, changes: Partial<Photo>) => setPhotos(list => list.map(photo => photo.id === id ? { ...photo, ...changes } : photo));
+  // Split a picture into one small picture per spinning circle (inserted just above it); the picture stays, still.
+  // Circles come from its spins, or (none yet) are found in the image; each piece spins in 4–7 layers.
+  const split = async (id: string) => {
+    const photo = latest.current.find(p => p.id === id);
+    if (!photo || photo.video) return;
+    let circles: { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined }[] = spinsOf(photo);
+    if (!circles.length) {
+      const c = photo.crop ?? NO_CROP;
+      const found = (await findCircles(photo.src)).filter(f => f.cx > c.left && f.cx < 1 - c.right && f.cy > c.top && f.cy < 1 - c.bottom);
+      circles = await Promise.all(found.map(async f => ({ ...f, seconds: 60, bands: await findRings(photo.src, f) })));
+    }
+    if (!circles.length) { toast("No circles found in this picture."); return; }
+    setPhotos(list => { const i = list.findIndex(p => p.id === id); if (i < 0) return list;
+      return [...list.slice(0, i), ...splitCircles({ ...list[i]!, spins: circles, spin: undefined }, currentPreset(list), () => crypto.randomUUID()), ...list.slice(i + 1)]; });
+  };
+  // Every spinning circle on this screen takes the same preset at once.
+  const restyle = (preset: number) => setPhotos(list => applyPreset(list, preset));
   const add = (files: FileList | null) => {
     if (!files) return;
     Array.from(files).filter(file => file.type.startsWith("image/")).forEach(file => {
@@ -87,7 +104,7 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
     const size = (grp: string) => list.filter(p => p.video && groupOf(p) === grp).length;
     if (size(g) + size(tg) > MAX_GROUP) return list.map(p => p.video && groupOf(p) === g ? { ...p, titleX: x, titleY: y } : p);
     return list.map(p => p.video && (groupOf(p) === g || groupOf(p) === tg) ? { ...p, group: tg, titleX: target.titleX ?? target.x, titleY: target.titleY ?? target.y, title: target.title, collapsed: true } : p); });
-  return { photos, selected, select, update, add, addVideo, collapseGroup, openGroup, updateGroup, snap, remove: (id: string) => { setPhotos(list => list.filter(photo => photo.id !== id)); select(null); } };
+  return { photos, selected, select, update, split, restyle, add, addVideo, collapseGroup, openGroup, updateGroup, snap, remove: (id: string) => { setPhotos(list => list.filter(photo => photo.id !== id)); select(null); } };
 }
 
 type Editor = ReturnType<typeof useBackgroundPhotos>;
@@ -106,9 +123,8 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
     return () => window.removeEventListener("board-pinch", cancel);
   }, []);
   const [cutting, setCutting] = useState<string | null>(null);
-  const [ringsFor, setRingsFor] = useState<{ id: string; index: number } | null>(null);
-  const ringsPhoto = ringsFor ? editor.photos.find(p => p.id === ringsFor.id) : undefined;
-  const ringsSpin = ringsPhoto && ringsFor ? spinsOf(ringsPhoto)[ringsFor.index] : undefined;
+  const preset = currentPreset(editor.photos);
+  const anySpins = editor.photos.some(p => spinsOf(p).length > 0);
   const hold = useRef<number | null>(null);
   const endHold = () => { if (hold.current) window.clearTimeout(hold.current); hold.current = null; };
   const selectedPhoto = editor.photos.find(p => p.id === editor.selected);
@@ -201,15 +217,16 @@ export function BackgroundPhotos({ editor: rawEditor, centered = false, scale = 
         </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}
       {!photo.video && cutting !== photo.id && <CircleSpinControls photo={photo} selected={editor.selected === photo.id} scale={scale}
-        onChange={spins => editor.update(photo.id, { spins, spin: undefined })} onRings={index => setRingsFor({ id: photo.id, index })} />}
+        onChange={spins => editor.update(photo.id, { spins, spin: undefined })} preset={preset} />}
     </div>)}
     {selectedPhoto && <div className="photo-options photo-toolbar" role="toolbar" aria-label="Picture tools" style={{ left: selectedPhoto.x, top: selectedPhoto.y - 26 }} onPointerDown={e => e.stopPropagation()}>
       <button type="button" aria-label="Rotate" title="Rotate" onClick={() => editor.update(selectedPhoto.id, { rotation: (selectedPhoto.rotation + 90) % 360 })}>⟳</button>
       <button type="button" aria-label="Flip" title="Flip" onClick={() => editor.update(selectedPhoto.id, { flipped: !selectedPhoto.flipped })}>⇋</button>
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
+      {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own spinning picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
+      {anySpins && <button type="button" aria-label={`Shuffle spins (now ${SPIN_PRESETS[preset]!.name})`} title={`Spin style: ${SPIN_PRESETS[preset]!.name}. Click for another (all circles together)`}
+        onClick={() => { const others = SPIN_PRESETS.map((_, i) => i).filter(i => i !== preset); editor.restyle(others[Math.floor(Math.random() * others.length)]!); }}>✦</button>}
     </div>}
-    {ringsPhoto && ringsSpin && ringsFor && <SpinRingsDialog bands={ringsSpin.bands ?? [{ r0: 0, r1: ringsSpin.r, seconds: ringsSpin.seconds }]}
-      onClose={() => setRingsFor(null)} onSave={bands => { editor.update(ringsPhoto.id, { spins: spinsOf(ringsPhoto).map((s, i) => i === ringsFor.index ? { ...s, bands } : s), spin: undefined }); setRingsFor(null); }} />}
   </div>
   </>;
 }

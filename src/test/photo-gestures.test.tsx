@@ -6,7 +6,7 @@ const photo: Photo = { id: "p", src: "photo.png", x: 100, y: 100, width: 200, ra
 function setup() {
   const update = vi.fn();
   const remove = vi.fn();
-  render(<BackgroundPhotos editor={{ photos: [photo], selected: "p", select: vi.fn(), update, remove, add: vi.fn(), addVideo: vi.fn(), collapseGroup: vi.fn(), openGroup: vi.fn(), updateGroup: vi.fn(), snap: vi.fn() }} />);
+  render(<BackgroundPhotos editor={{ photos: [photo], selected: "p", select: vi.fn(), update, remove, add: vi.fn(), addVideo: vi.fn(), collapseGroup: vi.fn(), openGroup: vi.fn(), updateGroup: vi.fn(), snap: vi.fn(), split: vi.fn(), restyle: vi.fn() }} />);
   const element = screen.getByAltText("Uploaded background photo").closest<HTMLElement>(".background-photo");
   if (!element) throw new Error("Photo missing");
   element.setPointerCapture = vi.fn();
