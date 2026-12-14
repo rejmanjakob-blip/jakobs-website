@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, InsertPhoto, type useBackgroundPhotos } from "@/components/background-photos";
+import { HomeEmblem } from "@/components/home-emblem";
 import type { BoardState } from "@/lib/board-state";
 
 export function HomePhotoScene({ editor, view, onViewChange }: { editor: ReturnType<typeof useBackgroundPhotos>; view?: BoardState["homeView"]; onViewChange?: (view: BoardState["homeView"]) => void }) {
@@ -86,7 +87,7 @@ export function HomePhotoScene({ editor, view, onViewChange }: { editor: ReturnT
     }}>
       <div aria-label="Home frame" className="absolute inset-0 flex items-center justify-center" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})` }}>
         <BackgroundPhotos editor={editor} centered scale={zoom} />
-        <div className="photo-options relative z-10"><InsertPhoto editor={editor} className="home-moon border-0 bg-transparent text-foreground hover:bg-transparent hover:text-foreground p-0"><svg aria-label="Moon" role="img" viewBox="0 0 100 100" fill="var(--background)" stroke="currentColor" strokeWidth={2.2} strokeLinecap="butt" strokeLinejoin="miter"><path d="M 64 5 A 46 46 0 1 0 95 66 C 53 79 25 42 64 5 Z" /></svg></InsertPhoto></div>
+        <div className="photo-options relative z-10"><InsertPhoto editor={editor} className="home-moon border-0 bg-transparent text-foreground hover:bg-transparent hover:text-foreground p-0"><HomeEmblem /></InsertPhoto></div>
       </div>
     </div>
     {!editor.selected && <div role="group" aria-label="Home zoom" className="zoom-controls absolute z-10 flex items-center gap-2 bg-background">

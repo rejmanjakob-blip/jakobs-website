@@ -256,9 +256,16 @@ textarea:focus::-webkit-scrollbar { display: block; width: 4px; }
 
 /* Big moon only opens the picture picker from its black interior */
 .home-moon { pointer-events: none; width: min(320px, 72vw); height: min(320px, 72vw); }
-.home-moon svg { width: 100%; height: 100%; }
 .home-moon svg, .home-moon svg * { pointer-events: none; }
-.home-moon svg path { pointer-events: fill; cursor: pointer; }
+.home-moon svg .emblem-hit { pointer-events: fill; cursor: pointer; }
+/* Home emblem: static art carries the glow; the sweep rotates a conic mask while its ticks counter-rotate (both composited) */
+.home-emblem { position: relative; display: block; width: 100%; height: 100%; }
+.emblem-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.emblem-base, .emblem-sweep-art { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.7)); }
+.emblem-sweep { display: block; will-change: transform; animation: hud-spin 10s linear infinite;
+  -webkit-mask-image: conic-gradient(transparent 0deg 285deg, #000 360deg); mask-image: conic-gradient(transparent 0deg 285deg, #000 360deg); }
+.emblem-sweep-art { display: block; width: 100%; height: 100%; will-change: transform; animation: hud-spin 10s linear infinite reverse; }
+@media (prefers-reduced-motion: reduce) { .emblem-sweep { display: none; } }
 .photo-options:has(> .home-moon) { pointer-events: none; }
 
 /* Inserted progress / paragraph boxes and their insert symbols */
