@@ -8,7 +8,7 @@ import { spinsOf } from "@/components/circle-spin-controls";
 import { applyPreset, currentPreset, splitCircles } from "@/lib/spin-presets";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
-export type Photo = { spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
+export type Photo = { locked?: boolean | undefined; spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
 export type Crop = { top: number; right: number; bottom: number; left: number };
 const NO_CROP: Crop = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -124,10 +124,10 @@ type Editor = ReturnType<typeof useBackgroundPhotos>;
 /** View-only toggle: hides pictures and shows every video as its (group) title without changing saved state. */
 export const MediaHiddenContext = createContext(false);
 
-/** locked: still pictures are part of the background (no selecting, moving or resizing; taps pass through to the page). */
-export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1, locked = false }: { editor: Editor; centered?: boolean; scale?: number; locked?: boolean }) {
+/** A locked still picture is part of the background: no selecting, moving or resizing, and taps pass through to the page. */
+export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1 }: { editor: Editor; centered?: boolean; scale?: number }) {
   const hidden = useContext(MediaHiddenContext);
-  const rawEditor = locked ? { ...lockable, selected: lockable.photos.some(p => p.id === lockable.selected && p.video) ? lockable.selected : null } : lockable;
+  const rawEditor = lockable.photos.some(p => p.id === lockable.selected && p.locked && !p.video) ? { ...lockable, selected: null } : lockable;
   const editor = hidden ? { ...rawEditor, photos: rawEditor.photos.filter(p => p.video).map(p => p.collapsed ? p : { ...p, collapsed: true, titleX: p.titleX ?? p.x, titleY: p.titleY ?? p.y }), selected: null } : rawEditor;
   const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean; group?: Photo[] | undefined } | null>(null);
   const taps = useRef<{ id: string; times: number[] } | null>(null);
@@ -149,7 +149,7 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
       return <VideoTitle key={g} lead={p} count={members.length} scale={scale} editor={editor} group={g} />; }); })()}
   </div>
   <div className={layer} aria-label="Background photos">
-    {editor.photos.map(photo => photo.video && photo.collapsed ? null : <div key={photo.id} className={`background-photo ${editor.selected === photo.id ? "is-selected" : ""} ${locked && !photo.video ? "is-locked" : ""}`}
+    {editor.photos.map(photo => photo.video && photo.collapsed ? null : <div key={photo.id} className={`background-photo ${editor.selected === photo.id ? "is-selected" : ""} ${photo.locked && !photo.video ? "is-locked" : ""}`}
       style={{ left: photo.x, top: photo.y, width: photo.width, height: photo.width / photo.ratio, transform: `rotate(${photo.rotation}deg)` }}
       onPointerDown={event => {
         if (event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;
@@ -163,7 +163,7 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
         const horizontal = event.clientX - rect.left <= edge ? -1 : rect.right - event.clientX <= edge ? 1 : 0;
         const vertical = event.clientY - rect.top <= edge ? -1 : rect.bottom - event.clientY <= edge ? 1 : 0;
         if (cutting === photo.id) { gesture.current = { id: photo.id, corner: null, side: { x: horizontal, y: vertical }, x: event.clientX, y: event.clientY, photo, moved: false }; return; }
-        gesture.current = { id: photo.id, corner: horizontal && vertical ? { x: horizontal, y: vertical } : null, x: event.clientX, y: event.clientY, photo, moved: false, group: editor.all && !photo.video ? editor.photos.filter(p => !p.video && p.id !== photo.id) : undefined };
+        gesture.current = { id: photo.id, corner: horizontal && vertical ? { x: horizontal, y: vertical } : null, x: event.clientX, y: event.clientY, photo, moved: false, group: editor.all && !photo.video ? editor.photos.filter(p => !p.video && !p.locked && p.id !== photo.id) : undefined };
       }}
       onPointerMove={event => {
         const drag = gesture.current;
@@ -234,6 +234,8 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
       <button type="button" aria-label="Cut" title="Cut: drag edges to trim" aria-pressed={cutting === selectedPhoto.id} className={cutting === selectedPhoto.id ? "is-on" : ""} onClick={() => setCutting(v => v === selectedPhoto.id ? null : selectedPhoto.id)}>✂</button>
       <button type="button" aria-label="All pictures" title="All: moving or resizing this picture moves or resizes every picture here" aria-pressed={editor.all} className={editor.all ? "is-on" : ""} onClick={() => editor.setAll(!editor.all)}>All</button>
       <button type="button" aria-label="Duplicate" title="Duplicate: a copy beside it" onClick={() => editor.duplicate(selectedPhoto.id)}>⧉</button>
+      {!selectedPhoto.video && <button type="button" aria-label={editor.all ? "Lock all pictures" : "Lock picture"} title={editor.all ? "Lock: every picture here becomes part of the background" : "Lock: this picture becomes part of the background"} onClick={() => { editor.updateMany(new Map(editor.photos.filter(p => !p.video && (editor.all || p.id === selectedPhoto.id)).map(p => [p.id, { locked: true }] as [string, Partial<Photo>]))); editor.select(null); }}>🔒</button>}
+      {editor.photos.some(p => p.locked) && <button type="button" aria-label="Unlock all pictures" title="Unlock: every locked picture here can be edited again" onClick={() => editor.updateMany(new Map(editor.photos.filter(p => p.locked).map(p => [p.id, { locked: false }] as [string, Partial<Photo>])))}>Unlock</button>}
       {!selectedPhoto.video && <button type="button" aria-label="Split into circles" title="Split: each circle becomes its own picture" onClick={() => { void editor.split(selectedPhoto.id); editor.select(null); }}>◫</button>}
     </div>}
   </div>

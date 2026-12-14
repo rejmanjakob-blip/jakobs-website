@@ -5,9 +5,6 @@ import { BackgroundPhotos, InsertPhoto, type useBackgroundPhotos } from "@/compo
 import { HomeEmblem } from "@/components/home-emblem";
 import type { BoardState } from "@/lib/board-state";
 
-/** Home pictures are locked into the background for now: they move and zoom only with the moon. Set to false to edit them again. */
-const HOME_PICTURES_LOCKED = true;
-
 export function HomePhotoScene({ editor, view, onViewChange }: { editor: ReturnType<typeof useBackgroundPhotos>; view?: BoardState["homeView"]; onViewChange?: (view: BoardState["homeView"]) => void }) {
   const [localView, setLocalView] = useState({ zoom: 1, x: 0, y: 0 });
   const current = view ?? localView;
@@ -89,7 +86,7 @@ export function HomePhotoScene({ editor, view, onViewChange }: { editor: ReturnT
       queueView({ ...view, zoom: clampZoom(view.zoom * Math.exp(-step * (event.ctrlKey ? 0.01 : 0.0008))) });
     }}>
       <div aria-label="Home frame" className="absolute inset-0 flex items-center justify-center" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})` }}>
-        <BackgroundPhotos editor={editor} centered scale={zoom} locked={HOME_PICTURES_LOCKED} />
+        <BackgroundPhotos editor={editor} centered scale={zoom} />
         <div className="photo-options relative z-10"><InsertPhoto editor={editor} className="home-moon border-0 bg-transparent text-foreground hover:bg-transparent hover:text-foreground p-0"><HomeEmblem /></InsertPhoto></div>
       </div>
     </div>
