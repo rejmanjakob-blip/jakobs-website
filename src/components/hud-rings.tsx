@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
+import { useSpin } from "@/lib/motion-clock";
 
 /**
  * Eight small glowing rings drawn in the style of the circular HUD pictures on the board (segmented arcs,
  * tick rings, blocky bands, crosshair ticks). They sit in a row just left of the zoom buttons.
- * Each spins at its own steady speed: plain CSS rotation, so it costs almost nothing to run.
+ * Each spins at its own steady speed on the shared motion clock (src/lib/motion-clock.ts).
  */
 // Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
 // ring 8 twice as fast (0.1171875 s).
@@ -43,10 +44,13 @@ export function HudRings() {
     return () => { window.clearInterval(timer); window.removeEventListener("resize", place); };
   }, []);
   return <div ref={row} className="hud-rings" aria-hidden="true">
-    {RINGS.map((ring, i) => <span key={ring.name} className="hud-ring" style={{ animationDuration: `${ring.seconds}s` }}><svg viewBox="0 0 100 100" className="hud-ring-art">
-      <HudRing variant={i % 3} />
-    </svg></span>)}
+    {RINGS.map((ring, i) => <SpinningRing key={ring.name} seconds={ring.seconds} variant={i % 3} />)}
   </div>;
+}
+
+function SpinningRing({ seconds, variant }: { seconds: number; variant: number }) {
+  const ref = useSpin<HTMLSpanElement>(seconds);
+  return <span ref={ref} className="hud-ring"><svg viewBox="0 0 100 100" className="hud-ring-art"><HudRing variant={variant} /></svg></span>;
 }
 
 function HudRing({ variant }: { variant: number }) {

@@ -6,6 +6,7 @@ import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
 import { findAllRings, findCircles, findRings, ringClip } from "@/lib/find-circle";
 const spinsOf = (photo: Photo) => photo.spins ?? (photo.spin ? [photo.spin] : []);
 import { applyPreset, currentPreset, presetBands, splitCircles } from "@/lib/spin-presets";
+import { useSpin } from "@/lib/motion-clock";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
 export type Photo = { locked?: boolean | undefined; spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
@@ -167,6 +168,7 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
         gesture.current = { id: photo.id, corner: horizontal && vertical ? { x: horizontal, y: vertical } : null, x: event.clientX, y: event.clientY, photo, moved: false, group: editor.all && !photo.video ? editor.photos.filter(p => !p.video && !p.locked && p.id !== photo.id) : undefined };
       }}
       onPointerMove={event => {
+        if (gesture.current && event.pointerType === "mouse" && event.buttons === 0) { endHold(); gesture.current = null; } // release the picture never saw
         const drag = gesture.current;
         if (!drag || drag.id !== photo.id) {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -222,7 +224,8 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
         recent.push(now);
         if (recent.length === 3) { editor.remove(photo.id); taps.current = null; }
         else taps.current = { id: photo.id, times: recent };
-      }} onPointerCancel={() => { endHold(); gesture.current = null; taps.current = null; }}>
+      }} onPointerCancel={() => { endHold(); gesture.current = null; taps.current = null; }}
+      onLostPointerCapture={event => { if (gesture.current?.id === photo.id && event.buttons === 0) { endHold(); gesture.current = null; } }}>
       {(() => { const c = photo.crop ?? NO_CROP; const fw = photo.width / (1 - c.left - c.right); const fh = photo.width / photo.ratio / (1 - c.top - c.bottom);
         return <div className={`photo-crop ${photo.flipped ? "photo-flipped" : ""}`}>{photo.video ? <BoardVideo path={photo.src} sound={photo} selected={editor.selected === photo.id} onSound={changes => editor.update(photo.id, changes)} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none", objectFit: "cover" }} /> : <>
           <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />
@@ -281,11 +284,17 @@ function RingSpin({ photo, circle, index, fw, fh, left, top }: { photo: Photo; c
   return <>{mixed.map((band, k) => {
     // Only a square around the ring turns (not a full copy of the picture), so each layer stays small.
     const x = circle.cx * fw, y = circle.cy * fh, R = band.r1 * fw;
-    return <div key={`${s}-${k}`} aria-hidden="true" className="photo-spin" style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: left + x - R, top: top + y - R,
-      clipPath: ringClip(R, R, band.r0 * fw, R), animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }}>
+    return <SpinLayer key={`${s}-${k}`} seconds={band.seconds} style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: left + x - R, top: top + y - R,
+      clipPath: ringClip(R, R, band.r0 * fw, R) }}>
       <img src={photo.src} alt="" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: R - x, top: R - y, maxWidth: "none" }} />
-    </div>;
+    </SpinLayer>;
   })}</>;
+}
+
+/** One ring layer, turned by the shared motion clock (negative seconds: backwards). */
+function SpinLayer({ seconds, style, children }: { seconds: number; style: React.CSSProperties; children: React.ReactNode }) {
+  const ref = useSpin<HTMLDivElement>(seconds);
+  return <div ref={ref} aria-hidden="true" className="photo-spin" style={style}>{children}</div>;
 }
 
 export function InsertPhoto({ editor, children, className = "glow-button mx-auto flex aspect-square h-auto w-full p-1" }: { editor: Editor; children?: React.ReactNode; className?: string }) {

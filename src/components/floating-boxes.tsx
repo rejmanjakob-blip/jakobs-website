@@ -42,6 +42,8 @@ function useBoxGesture<T extends Rect>(box: T, onChange: (c: Partial<T>) => void
       g.current = { corner: h && v ? { x: h, y: v } : null, x: e.clientX, y: e.clientY, start: box, moved: false, field: grip ? field : null };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      // A release the box never saw (let go outside the window, app switch): end the drag instead of following the pointer.
+      if (g.current && e.pointerType === "mouse" && e.buttons === 0) g.current = null;
       const s = g.current;
       if (!s) { if (e.target === e.currentTarget) { const { h, v } = edgeOf(e); e.currentTarget.style.cursor = h && v ? (h === v ? "nwse-resize" : "nesw-resize") : "move"; } return; }
       const dx = (e.clientX - s.x) / scale, dy = (e.clientY - s.y) / scale;
@@ -65,6 +67,7 @@ function useBoxGesture<T extends Rect>(box: T, onChange: (c: Partial<T>) => void
       if (recent.length >= 4) { taps.current = []; onRemove(); } else taps.current = recent;
     },
     onPointerCancel: () => { g.current = null; taps.current = []; },
+    onLostPointerCapture: (e: React.PointerEvent<HTMLElement>) => { if (e.buttons === 0) g.current = null; },
   };
 }
 

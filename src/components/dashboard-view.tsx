@@ -48,7 +48,19 @@ export function DashboardView({ view, onChange, children, overlay, controls }: {
       zoomAt(latest.current.view.zoom * Math.exp(-dy * 0.0015), e.clientX - r.left, e.clientY - r.top);
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    // A finger lifted where this page never hears it (another tab opened mid-touch, a portal, the keyboard) is
+    // forgotten here too; otherwise the next single touch counts as a second finger and pans turn into pinches.
+    const lift = (e: PointerEvent) => { fingers.current.delete(e.pointerId); if (fingers.current.size < 2) pinch.current = null; };
+    const reset = () => { fingers.current.clear(); pinch.current = null; drag.current = null; };
+    window.addEventListener("pointerup", lift, true);
+    window.addEventListener("pointercancel", lift, true);
+    window.addEventListener("blur", reset);
+    document.addEventListener("visibilitychange", reset);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      window.removeEventListener("pointerup", lift, true); window.removeEventListener("pointercancel", lift, true);
+      window.removeEventListener("blur", reset); document.removeEventListener("visibilitychange", reset);
+    };
   }, []);
   const center = (z: number) => { const r = ref.current?.getBoundingClientRect(); zoomAt(z, (r?.width ?? 0) / 2, (r?.height ?? 0) / 2); };
   return <div ref={ref} data-tab-background aria-label="Dashboard page" className="relative isolate flex-1 overflow-hidden touch-none"
@@ -60,8 +72,11 @@ export function DashboardView({ view, onChange, children, overlay, controls }: {
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: view.x, oy: view.y };
       e.currentTarget.setPointerCapture(e.pointerId);
     }}
-    onPointerMove={e => { const d = drag.current; if (d && d.id === e.pointerId) onChange({ ...view, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y }); }}
-    onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+    onPointerMove={e => {
+      if (drag.current && e.pointerType === "mouse" && e.buttons === 0) drag.current = null; // a release the page never saw
+      const d = drag.current; if (d && d.id === e.pointerId) onChange({ ...view, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y });
+    }}
+    onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}>
     <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, calc(${view.y}px + var(--nav-h, 0px))) scale(${view.zoom})`, "--board-zoom": view.zoom } as React.CSSProperties}>
       {children}
     </div>

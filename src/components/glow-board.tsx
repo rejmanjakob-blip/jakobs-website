@@ -142,11 +142,13 @@ export function GlowBoard() {
     return () => { clearTimeout(id); document.removeEventListener("pointerdown", dismiss); };
   }, [parentPrompt]);
   const titles = board.dashboards.map(dashboard => dashboard.title);
-  const homePhotos = useBackgroundPhotos({ photos: board.homePhotos, onChange: homePhotos => setBoard(previous => ({ ...previous, homePhotos })), centered: true });
-  const domains = useMemo(() => domainProgress(board), [board]); // live, read-only overview for home
-  const lines = useMemo(() => boardLines(board), [board]); // summary lines (A1) add up A1.x across the board
+  // Derived views keep the same identity until their content really changes, so typing in one box doesn't
+  // redraw Home (98 pictures) or every dashboard box on every tab.
+  const domains = useStable(useMemo(() => domainProgress(board), [board])); // live, read-only overview for home
+  const lines = useStable(useMemo(() => boardLines(board), [board])); // summary lines (A1) add up A1.x across the board
   // Scoreboard circles open the A1 … A6 subtabs; on those subtabs a back circle returns to the Scoreboard's tab.
-  const places = useMemo(() => jumpPlaces(board, lines), [board, lines]);
+  const places = useStable(useMemo(() => jumpPlaces(board, lines), [board, lines]), p => JSON.stringify([[...p.targets], [...p.homes]]));
+  const openDomain = useCallback((index: number) => setBoard(previous => ({ ...previous, active: index, activeSubtab: null })), []);
   const openPlace = useCallback((place: TabPlace) => setBoard(previous => ({ ...previous, active: place.parent, activeSubtab: place.child })), []);
   const jump = useMemo(() => ({ targets: places.targets, open: openPlace }), [places, openPlace]);
   const activeCode = active !== null && board.activeSubtab !== null ? board.dashboards[active]?.subTabs[board.activeSubtab]?.title.trim().toUpperCase() : undefined;
@@ -235,8 +237,7 @@ export function GlowBoard() {
       </div>
     </div>}
     <main aria-label="Home" hidden={active !== null} className={active === null ? "relative isolate flex flex-1 items-center justify-center overflow-hidden p-6" : "hidden"}>
-      <HomePhotoScene editor={homePhotos} view={board.homeView} onViewChange={homeView => setBoard(previous => ({ ...previous, homeView }))} />
-      {!homePhotos.selected && <DomainRings domains={domains} onOpen={index => setActive(index)} />}
+      <HomeSection photos={board.homePhotos} view={board.homeView} domains={domains} setBoard={setBoard} onOpen={openDomain} />
     </main>
     {board.dashboards.map((parent, index) => <div key={index} className={active === index ? "flex min-h-0 flex-1 flex-col" : "hidden"} hidden={active !== index}>
       <div role="tabpanel" id={`board-panel-${index}`} aria-labelledby={`board-tab-${index}`} hidden={board.activeSubtab !== null}
@@ -255,6 +256,27 @@ export function GlowBoard() {
     <GlitchMark />
   </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider>;
 }
+
+/** Returns the previous value while `key(value)` is unchanged, so memoized children and context readers can skip work. */
+function useStable<T>(value: T, key: (value: T) => string = v => JSON.stringify(v)): T {
+  const kept = useRef<{ key: string; value: T } | null>(null);
+  const k = key(value);
+  if (!kept.current || kept.current.key !== k) kept.current = { key: k, value };
+  return kept.current.value;
+}
+
+type BoardSetter = React.Dispatch<React.SetStateAction<ReturnType<typeof initialBoard>>>;
+/** Home's pictures and domain rings: redrawn only when Home's own data changes, not on every edit elsewhere. */
+const HomeSection = memo(function HomeSection({ photos, view, domains, setBoard, onOpen }: {
+  photos: ReturnType<typeof initialBoard>["homePhotos"]; view: ReturnType<typeof initialBoard>["homeView"];
+  domains: ReturnType<typeof domainProgress>; setBoard: BoardSetter; onOpen: (index: number) => void;
+}) {
+  const homePhotos = useBackgroundPhotos({ photos, onChange: homePhotos => setBoard(previous => ({ ...previous, homePhotos })), centered: true });
+  return <>
+    <HomePhotoScene editor={homePhotos} view={view} onViewChange={homeView => setBoard(previous => ({ ...previous, homeView }))} />
+    {!homePhotos.selected && <DomainRings domains={domains} onOpen={onOpen} />}
+  </>;
+});
 
 type Item = MetricState & { text: string };
 

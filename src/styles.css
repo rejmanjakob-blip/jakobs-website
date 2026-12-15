@@ -263,9 +263,10 @@ textarea:focus::-webkit-scrollbar { display: block; width: 4px; }
 .home-emblem { position: relative; display: block; width: 100%; height: 100%; }
 .emblem-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
 .emblem-base, .emblem-sweep-art { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.7)); }
-.emblem-sweep { display: block; will-change: transform; animation: hud-spin 10s linear infinite;
+/* Turned by the shared motion clock (src/lib/motion-clock.ts), not CSS animation. */
+.emblem-sweep { display: block; will-change: transform;
   -webkit-mask-image: conic-gradient(transparent 0deg 285deg, #000 360deg); mask-image: conic-gradient(transparent 0deg 285deg, #000 360deg); }
-.emblem-sweep-art { display: block; width: 100%; height: 100%; will-change: transform; animation: hud-spin 10s linear infinite reverse; }
+.emblem-sweep-art { display: block; width: 100%; height: 100%; will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .emblem-sweep { display: none; } }
 .photo-options:has(> .home-moon) { pointer-events: none; }
 
@@ -410,7 +411,8 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .hud-rings { position: absolute; z-index: 34; right: 190px; bottom: 20px; opacity: 0; transition: opacity 200ms;
   display: flex; gap: 8px; pointer-events: none; color: var(--foreground); }
 /* The glow sits on each spinning ring (drawn once, then just turned) rather than on the row, which redrew it every frame. */
-.hud-ring { display: block; width: 26px; height: 26px; animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+/* Turned by the shared motion clock (src/lib/motion-clock.ts): CSS animations redrew the whole board 165 times a second. */
+.hud-ring { display: block; width: 26px; height: 26px; will-change: transform; }
 .hud-ring-art { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
 @keyframes hud-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767px) { .hud-ring { width: 15px; height: 15px; } .hud-rings { gap: 3px; } }
@@ -448,8 +450,7 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .zoom-controls { background: transparent !important; }
 
 /* Spinning cut-out of a round shape inside a picture (picture tools ◎). */
-.photo-spin { animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; pointer-events: none; will-change: transform; }
-@media (prefers-reduced-motion: reduce) { .photo-spin { animation-duration: 240s !important; } }
+.photo-spin { pointer-events: none; will-change: transform; } /* turned by the shared motion clock */
 
 /* Ring speed panel for spinning pictures. */
 .rings-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }

@@ -50,7 +50,16 @@ export function HomePhotoScene({ editor, view, onViewChange }: { editor: ReturnT
     const stop = (e: Event) => e.preventDefault();
     el?.addEventListener("gesturestart", stop);
     el?.addEventListener("gesturechange", stop);
-    return () => { el?.removeEventListener("gesturestart", stop); el?.removeEventListener("gesturechange", stop); };
+    // A finger lifted somewhere this scene never hears it is forgotten too, so the next touch isn't taken for a pinch.
+    const lift = (e: PointerEvent) => { touches.current.delete(e.pointerId); if (touches.current.size < 2) pinch.current = null; };
+    const reset = () => { touches.current.clear(); pinch.current = null; drag.current = null; };
+    window.addEventListener("pointerup", lift, true); window.addEventListener("pointercancel", lift, true);
+    window.addEventListener("blur", reset); document.addEventListener("visibilitychange", reset);
+    return () => {
+      el?.removeEventListener("gesturestart", stop); el?.removeEventListener("gesturechange", stop);
+      window.removeEventListener("pointerup", lift, true); window.removeEventListener("pointercancel", lift, true);
+      window.removeEventListener("blur", reset); document.removeEventListener("visibilitychange", reset);
+    };
   }, []);
   return <>
     <div ref={sceneRef} aria-label="Home scene" className="absolute inset-0 touch-none" onPointerDown={event => {
