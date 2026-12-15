@@ -67,6 +67,12 @@ export function amountOf(value: string): number | null {
   return Number.isFinite(n) ? (value.trim().startsWith("-") ? -n : n) : null;
 }
 
+/** A line whose code is "Goal" holds a box's target amount (e.g. Goal $10,000/m). */
+export function isGoalRow(row: { key: string }) { return summaryCode(row.key).toLowerCase() === "goal"; }
+
+/** Whole-number percent of a goal reached, e.g. 2,150 of 10,000 → 22. */
+export function goalPercent(sum: number, goal: number) { return Math.round((sum / goal) * 100); }
+
 export function ledgerTotal(rows: LedgerBoxState["rows"]) {
   const amounts = rows.map(r => amountOf(r.value)).filter((n): n is number => n !== null);
   if (!amounts.length) return null;
@@ -91,15 +97,21 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
   };
   const lines = useContext(BoardLinesContext);
   const nets = new Map(box.rows.map(r => [r.id, netOf(r.key, lines)] as const));
+  // A line coded "Goal" is the target: it is not added to the total, it sits last, and the footer shows progress toward it.
+  const goalRow = box.rows.find(isGoalRow), counted = box.rows.filter(r => !isGoalRow(r));
   // Summary lines show their live net instead of typed text (the typed text stays saved); an all-summary box lists A1, A2 … in order.
-  const shown = box.rows.map(r => { const net = nets.get(r.id); return net ? { ...r, key: summaryCode(r.key), value: plainMoney(net.sum, net.monthly) } : r; });
-  const summary = box.rows.length > 0 && box.rows.every(r => nets.get(r.id));
-  const rows = summary ? [...shown].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })) : shown;
-  const all = box.rows.map(r => nets.get(r.id)!);
+  const shown = counted.map(r => { const net = nets.get(r.id); return net ? { ...r, key: summaryCode(r.key), value: plainMoney(net.sum, net.monthly) } : r; });
+  const summary = counted.length > 0 && counted.every(r => nets.get(r.id));
+  const rows = [...(summary ? [...shown].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true })) : shown), ...box.rows.filter(isGoalRow)];
+  const all = counted.map(r => nets.get(r.id)!);
   // A summary box gets one circle per code that has its own subtab (A1 … A6), opening that subtab.
   const jump = useContext(JumpContext);
   const jumps = summary && jump ? rows.flatMap(r => { const code = summaryCode(r.key).toUpperCase(), place = jump.targets.get(code); return place ? [{ code, place }] : []; }).filter((j, i, a) => a.findIndex(x => x.code === j.code) === i) : [];
-  const total = box.total === false ? null : summary ? plainMoney(all.reduce((a, n) => a + n.sum, 0), all.every(n => n.monthly)) : ledgerTotal(shown);
+  // A one-line box (e.g. a bank balance) already shows its only amount, so it skips the total.
+  const sum = summary ? all.reduce((a, n) => a + n.sum, 0) : shown.reduce((a, r) => a + (amountOf(r.value) ?? 0), 0);
+  const total = box.total === false || counted.length < 2 ? null : summary ? plainMoney(sum, all.every(n => n.monthly)) : ledgerTotal(shown);
+  const goal = goalRow ? amountOf(goalRow.value) : null;
+  const percent = goal && goal > 0 ? goalPercent(sum, goal) : null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
   return <div role="group" aria-label={`Dashboard box ${n}`} tabIndex={-1} className="floating-box glow-box ledger-box flex flex-col gap-1.5 p-3"
@@ -127,6 +139,10 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
       <Button variant="outline" className="glow-button ledger-add h-auto px-1.5 py-0.5" onClick={addRow}>+ line</Button>
       {total && <span className="ledger-total" aria-label={`Total ${total}`}>Total <b>{total}</b></span>}
     </div>
+    {percent !== null && <div className="ledger-goal" style={{ fontSize: 9 * k }} role="meter" aria-label={`${percent}% of goal`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+      <span className="ledger-goal-bar"><span style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} /></span>
+      <b>{percent}%</b>
+    </div>}
     <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
   </div>;
 }, (a, b) => a.box === b.box && a.n === b.n && a.gesture === b.gesture);

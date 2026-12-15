@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountOf, ledgerTotal } from "@/components/ledger-box";
+import { amountOf, goalPercent, isGoalRow, ledgerTotal } from "@/components/ledger-box";
 import { boardSchema, initialBoard, mergeBoards, type BoardState } from "@/lib/board-state";
 
 const row = (key: string, value: string) => ({ id: key, key, value });
@@ -15,6 +15,13 @@ describe("Dashboard boxes", () => {
     expect(ledgerTotal([row("A1.1", "$150.00/m"), row("A1.2", "$0.00/m"), row("A1.3", "???")])).toBe("$150.00/m");
     expect(ledgerTotal([row("1.1", "100"), row("1.2", "$50/m")])).toBe("$150.00");
     expect(ledgerTotal([row("1.1", "")])).toBeNull();
+  });
+  it("treats a line coded Goal as the target", () => {
+    expect(isGoalRow(row("Goal", "$10,000/m"))).toBe(true);
+    expect(isGoalRow(row("goal monthly", "$10,000/m"))).toBe(true);
+    expect(isGoalRow(row("A1", "$150/m"))).toBe(false);
+    expect(goalPercent(2150, 10000)).toBe(22);
+    expect(goalPercent(12000, 10000)).toBe(120);
   });
   it("saves with the board and older saves get an empty list", () => {
     const board = initialBoard();
