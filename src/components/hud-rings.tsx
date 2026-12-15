@@ -1,24 +1,41 @@
 import { useEffect, useRef } from "react";
-import { useSpin } from "@/lib/motion-clock";
 
 /**
  * Eight small glowing rings drawn in the style of the circular HUD pictures on the board (segmented arcs,
  * tick rings, blocky bands, crosshair ticks). They sit in a row just left of the zoom buttons.
- * Each spins at its own steady speed on the shared motion clock (src/lib/motion-clock.ts).
+ * They always spin at full screen smoothness. Rings 1, 3, 5 and 6 "breathe", easing up to 2× their base speed
+ * and back down (1 and 3 dip to half speed, 5 and 6 to base speed, 6 swings 1/3× to 3×). The breathing is
+ * baked into CSS keyframes (breatheKeyframes), so the browser's compositor runs it with no script per frame.
  */
 // Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
-// ring 8 twice as fast (0.1171875 s).
+// ring 8 twice as fast (0.1171875 s). "breathe" is the seconds for one slow-fast-slow cycle (0 = steady).
 const FASTEST = 0.46875;
 const RINGS = [
-  { name: "one", seconds: FASTEST / 2 },
-  { name: "two", seconds: FASTEST / 2 },
-  { name: "three", seconds: FASTEST },
-  { name: "four", seconds: FASTEST / 2 },
-  { name: "five", seconds: FASTEST / 2 },
-  { name: "six", seconds: (FASTEST / 2) * 6 / 5 }, // 5/6 the speed of the others
-  { name: "seven", seconds: FASTEST / 2 },
-  { name: "eight", seconds: FASTEST / 4 },          // twice as fast as the others
+  { name: "one", seconds: FASTEST / 2, breathe: 3.2, slowest: 0.5, fastest: 2 },
+  { name: "two", seconds: FASTEST / 2, breathe: 0, slowest: 1, fastest: 1 },
+  { name: "three", seconds: FASTEST, breathe: 4.6, slowest: 0.5, fastest: 2 },
+  { name: "four", seconds: FASTEST / 2, breathe: 0, slowest: 1, fastest: 1 },
+  { name: "five", seconds: FASTEST / 2, breathe: 2.7, slowest: 1, fastest: 2 },
+  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9, slowest: 1 / 3, fastest: 3 }, // 5/6 the speed of the others
+  { name: "seven", seconds: FASTEST / 2, breathe: 0, slowest: 1, fastest: 1 },
+  { name: "eight", seconds: FASTEST / 4, breathe: 0, slowest: 1, fastest: 1 }, // twice as fast as the others
 ] as const;
+
+/**
+ * One breathing cycle as keyframes: speed follows a smooth wave between slowest× and fastest× the base speed.
+ * The cycle is stretched slightly so it ends on a whole number of turns and loops without a jump.
+ */
+export function breatheKeyframes(name: string, ring: { seconds: number; breathe: number; slowest: number; fastest: number }, steps = 48) {
+  const mid = (ring.slowest + ring.fastest) / 2, amp = (ring.fastest - ring.slowest) / 2;
+  const turns = Math.max(1, Math.round(mid * ring.breathe / ring.seconds));
+  const period = turns * ring.seconds / mid; // seconds per cycle
+  const w = 2 * Math.PI / period, rate = 360 / ring.seconds; // degrees per second at base speed
+  const angle = (t: number) => rate * (mid * t + (amp / w) * (1 - Math.cos(w * t))); // speed starts at mid, swings up first
+  const frames = Array.from({ length: steps + 1 }, (_, i) => `${(i / steps * 100).toFixed(3)}%{transform:rotate(${angle(i / steps * period).toFixed(2)}deg)}`);
+  return { css: `@keyframes ${name}{${frames.join("")}}`, period };
+}
+const BREATHING = RINGS.map((ring, i) => ring.breathe ? breatheKeyframes(`hud-breathe-${i}`, ring) : null);
+const BREATHE_CSS = BREATHING.map(k => k?.css ?? "").join("");
 
 export function HudRings() {
   const row = useRef<HTMLDivElement>(null);
@@ -44,13 +61,9 @@ export function HudRings() {
     return () => { window.clearInterval(timer); window.removeEventListener("resize", place); };
   }, []);
   return <div ref={row} className="hud-rings" aria-hidden="true">
-    {RINGS.map((ring, i) => <SpinningRing key={ring.name} seconds={ring.seconds} variant={i % 3} />)}
+    <style>{BREATHE_CSS}</style>
+    {RINGS.map((ring, i) => <span key={ring.name} className="hud-ring" style={BREATHING[i] ? { animationName: `hud-breathe-${i}`, animationDuration: `${BREATHING[i]!.period}s`, animationDelay: `${-i * 0.7}s` } : { animationDuration: `${ring.seconds}s` }}><svg viewBox="0 0 100 100" className="hud-ring-art"><HudRing variant={i % 3} /></svg></span>)}
   </div>;
-}
-
-function SpinningRing({ seconds, variant }: { seconds: number; variant: number }) {
-  const ref = useSpin<HTMLSpanElement>(seconds);
-  return <span ref={ref} className="hud-ring"><svg viewBox="0 0 100 100" className="hud-ring-art"><HudRing variant={variant} /></svg></span>;
 }
 
 function HudRing({ variant }: { variant: number }) {

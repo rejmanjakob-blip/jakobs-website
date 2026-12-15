@@ -263,10 +263,9 @@ textarea:focus::-webkit-scrollbar { display: block; width: 4px; }
 .home-emblem { position: relative; display: block; width: 100%; height: 100%; }
 .emblem-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
 .emblem-base, .emblem-sweep-art { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.7)); }
-/* Turned by the shared motion clock (src/lib/motion-clock.ts), not CSS animation. */
-.emblem-sweep { display: block; will-change: transform;
+.emblem-sweep { display: block; will-change: transform; animation: hud-spin 10s linear infinite;
   -webkit-mask-image: conic-gradient(transparent 0deg 285deg, #000 360deg); mask-image: conic-gradient(transparent 0deg 285deg, #000 360deg); }
-.emblem-sweep-art { display: block; width: 100%; height: 100%; will-change: transform; }
+.emblem-sweep-art { display: block; width: 100%; height: 100%; will-change: transform; animation: hud-spin 10s linear infinite reverse; }
 @media (prefers-reduced-motion: reduce) { .emblem-sweep { display: none; } }
 .photo-options:has(> .home-moon) { pointer-events: none; }
 
@@ -411,8 +410,8 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .hud-rings { position: absolute; z-index: 34; right: 190px; bottom: 20px; opacity: 0; transition: opacity 200ms;
   display: flex; gap: 8px; pointer-events: none; color: var(--foreground); }
 /* The glow sits on each spinning ring (drawn once, then just turned) rather than on the row, which redrew it every frame. */
-/* Turned by the shared motion clock (src/lib/motion-clock.ts): CSS animations redrew the whole board 165 times a second. */
-.hud-ring { display: block; width: 26px; height: 26px; will-change: transform; }
+/* Always spinning at full smoothness (CSS, compositor-run); breathing rings get their own keyframes from hud-rings.tsx. */
+.hud-ring { display: block; width: 26px; height: 26px; animation: hud-spin 1s linear infinite; will-change: transform; }
 .hud-ring-art { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55)); }
 @keyframes hud-spin { to { transform: rotate(360deg); } }
 @media (max-width: 767px) { .hud-ring { width: 15px; height: 15px; } .hud-rings { gap: 3px; } }
@@ -557,3 +556,10 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .jump-back { position: absolute; z-index: 36; left: max(12px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 44px; height: 44px; padding: 4px;
   background: transparent; color: var(--foreground); cursor: pointer; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.6)); touch-action: manipulation; }
 .jump-back svg { width: 100%; height: 100%; }
+
+/* View mode (glow-board useViewMode): board content is locked. It ignores the pointer, so presses pan the
+   page and no hover effects run; only navigation-style controls stay usable. Moving things keep moving. */
+html.view-mode .board-fixed *, html.view-mode [aria-label="Home frame"] *, html.view-mode .pinned-progress * { pointer-events: none !important; }
+html.view-mode .pinned-inserts { display: none !important; }
+html.view-mode :is(.ledger-jump, .note-link, .domain-ring) { pointer-events: auto !important; }
+html.view-mode .board-fixed :is(input, textarea, [contenteditable]) { caret-color: transparent; user-select: none; -webkit-user-select: none; }

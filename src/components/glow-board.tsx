@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { CircleHelp, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
+import { CircleHelp, Moon, Pencil, PencilOff, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
@@ -55,13 +55,14 @@ export function GlowBoard() {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;
       if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]")) return;
-      event.preventDefault(); undoRef.current();
+      event.preventDefault(); if (!document.documentElement.classList.contains("view-mode")) undoRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   useNoAccidentalSelection();
   useVisibleScreen();
+  const [viewing, toggleViewing] = useViewMode();
   // The see-through top bar floats over the page; its height is shared as --nav-h so content starts below it.
   useEffect(() => {
     const nav = document.querySelector<HTMLElement>(".board-navigation");
@@ -98,7 +99,7 @@ export function GlowBoard() {
     dashboards: previous.dashboards.map((item, i) => i !== index ? item : child === null ? { ...item, ...update(item) } : { ...item, subTabs: item.subTabs.map((entry, j) => j === child ? update(entry) : entry) }),
   })), []);
   const setActive = (active: number | null, activeSubtab: number | null = null) => setBoard(previous => ({ ...previous, active, activeSubtab }));
-  const subtabPrompt = useSubtabPrompt(active !== null);
+  const subtabPrompt = useSubtabPrompt(active !== null && !viewing);
   const [hoveredParent, setHoveredParent] = useState<number | null>(null);
   const [pinnedParent, setPinnedParent] = useState<number | null>(null);
   const menuParent = pinnedParent ?? hoveredParent;
@@ -163,7 +164,7 @@ export function GlowBoard() {
           <Button variant="outline" role="tab" id={`board-tab-${index}`} data-no-subtab-prompt data-drag-parent={index}
            data-drag-target={tabDrag.target?.child === null && tabDrag.target.target === index ? true : undefined}
            data-lifted={tabDrag.lifted === index ? true : undefined}
-           onPointerDown={event => { tabDrag.start(event, index); cancelParentHold(); parentTimer.current = setTimeout(() => { setParentPrompt({ index, stage: 1 }); setHoveredParent(null); }, 3000); }}
+           onPointerDown={event => { if (viewing) return; tabDrag.start(event, index); cancelParentHold(); parentTimer.current = setTimeout(() => { setParentPrompt({ index, stage: 1 }); setHoveredParent(null); }, 3000); }}
            onPointerUp={cancelParentHold} onPointerLeave={cancelParentHold} onPointerCancel={cancelParentHold}
           aria-label={`Dashboard ${index + 1}: ${title || "Title"}`} aria-selected={active === index}
            aria-controls={`board-panel-${index}`} className="glow-button board-tab h-auto min-h-6 w-auto px-1.5 py-0.5 text-[10px] whitespace-normal bg-background text-foreground hover:bg-background hover:text-foreground font-normal aria-selected:font-semibold" title={title || `Title ${index + 1}`}
@@ -180,18 +181,22 @@ export function GlowBoard() {
               aria-controls={`board-subpanel-${index}-${child}`} className="glow-button board-tab h-auto min-h-6 px-1.5 py-0.5 text-[10px] bg-background text-foreground hover:bg-background hover:text-foreground font-normal aria-selected:font-semibold"
               data-drag-child={child} data-drag-owner={index}
               data-drag-target={tabDrag.target?.child !== null && tabDrag.target?.parent === index && tabDrag.target.target === child ? true : undefined}
-              title={subtab.title || "Title"} onPointerDown={event => { tabDrag.start(event, index, child); setPinnedParent(index); cancelDeleteHold(); deleteTimer.current = setTimeout(() => { setDeletePrompt({ parent: index, child, stage: 1 }); setHoveredParent(null); }, 3000); }}
+              title={subtab.title || "Title"} onPointerDown={event => { if (viewing) return; tabDrag.start(event, index, child); setPinnedParent(index); cancelDeleteHold(); deleteTimer.current = setTimeout(() => { setDeletePrompt({ parent: index, child, stage: 1 }); setHoveredParent(null); }, 3000); }}
               onPointerUp={cancelDeleteHold} onPointerLeave={cancelDeleteHold} onPointerCancel={cancelDeleteHold}
               onClick={() => { setActive(index, child); setHoveredParent(null); }}><span className="min-w-0 truncate">{subtab.title || "Title"}</span></Button>)}
-            {active === index && (board.dashboards[index]?.subTabs.length ?? MAX_SUBTABS) < MAX_SUBTABS && <Button variant="outline" aria-label="Add sub tab" title={`Add sub tab (up to ${MAX_SUBTABS})`}
+            {!viewing && active === index && (board.dashboards[index]?.subTabs.length ?? MAX_SUBTABS) < MAX_SUBTABS && <Button variant="outline" aria-label="Add sub tab" title={`Add sub tab (up to ${MAX_SUBTABS})`}
               className="glow-button board-tab board-add h-auto min-h-6 px-1.5 py-0.5 text-[10px] font-normal" onClick={() => setBoard(addSubtab)}><Plus strokeWidth={1.5} /> sub tab</Button>}
           </div>}
         </div>)}
-        {titles.length < MAX_PARENTS && <Button variant="outline" aria-label="Add tab" title="Add tab" data-no-subtab-prompt
+        {!viewing && titles.length < MAX_PARENTS && <Button variant="outline" aria-label="Add tab" title="Add tab" data-no-subtab-prompt
           className="glow-button board-tab board-add h-6 w-6 p-[3px] bg-background text-foreground" onClick={() => setBoard(addParent)}><Plus strokeWidth={1.5} /></Button>}
       </div>
-      <Button variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo}
-        className="glow-button ml-auto h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={undo}><Undo2 strokeWidth={1.5} /></Button>
+      <Button variant="outline" aria-label={viewing ? "View mode: switch to editing" : "Edit mode: switch to view only"} aria-pressed={viewing} data-no-subtab-prompt
+        title={viewing ? "Viewing: everything is locked. Click to edit" : "Editing. Click to lock everything and just view"}
+        className="glow-button ml-auto h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={toggleViewing}>
+        {viewing ? <PencilOff strokeWidth={1.5} /> : <Pencil strokeWidth={1.5} />}</Button>
+      {!viewing && <Button variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo}
+        className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={undo}><Undo2 strokeWidth={1.5} /></Button>}
       <Button variant="outline" aria-label={hideMedia ? "Show pictures and videos" : "Hide pictures and videos"} aria-pressed={hideMedia} title={hideMedia ? "Show media" : "Hide media"}
         className="glow-button -mr-1 h-6 w-8 shrink-0 p-0.5 [&_svg]:size-auto bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHideMedia(v => !v)}>
         <HorusEye closed={hideMedia} /></Button>
@@ -386,6 +391,29 @@ function useVisibleScreen() {
     return () => { cancelAnimationFrame(frame); view.removeEventListener("resize", sync); view.removeEventListener("scroll", sync); };
   }, []);
 }
+/**
+ * View mode (remembered per device, not saved with the board): everything is locked in place, moving things
+ * keep moving. CSS (html.view-mode) makes board content ignore the pointer, so presses fall through to the
+ * page (pan, zoom) and hover effects stop; typing into a field and its focus are refused here.
+ */
+function useViewMode() {
+  const [viewing, setViewing] = useState(false);
+  useEffect(() => { try { setViewing(localStorage.getItem("glow-board:view-mode") === "1"); } catch { /* default: editing */ } }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("view-mode", viewing);
+    if (!viewing) return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches(EDITABLE)) document.activeElement.blur();
+    const refuseFocus = (event: FocusEvent) => { const field = event.target; if (field instanceof HTMLElement && field.matches(EDITABLE)) { field.blur(); setTimeout(() => { if (document.activeElement === field) field.blur(); }); } };
+    const refuseInput = (event: Event) => { if (event.target instanceof Element && event.target.matches(EDITABLE)) event.preventDefault(); };
+    document.addEventListener("focusin", refuseFocus, true);
+    document.addEventListener("beforeinput", refuseInput, true);
+    return () => { root.classList.remove("view-mode"); document.removeEventListener("focusin", refuseFocus, true); document.removeEventListener("beforeinput", refuseInput, true); };
+  }, [viewing]);
+  const toggle = useCallback(() => setViewing(value => { try { localStorage.setItem("glow-board:view-mode", value ? "0" : "1"); } catch { /* applies for this visit */ } return !value; }), []);
+  return [viewing, toggle] as const;
+}
+
 /** While a press-and-drag that started outside a text field is in progress, nothing on the page can get text-selected. */
 function useNoAccidentalSelection() {
   useEffect(() => {
@@ -420,6 +448,7 @@ const HELP: [string, string][] = [
   ["Graphs", "Double tap the bottom axis to add a bar, triple tap to remove one. Double tap the side axis for fractions."],
   ["Saving", "Everything saves automatically. The save button shows the slot in use; click it to keep copies in other slots."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
+  ["View / Edit", "The pencil in the top bar switches between editing and viewing. Viewing (crossed-out pencil) locks everything: nothing can be typed, moved or deleted, while spinning things keep spinning. You can still open tabs, pan, zoom, follow links and use the A1 circles. Each device remembers its own mode."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];
 

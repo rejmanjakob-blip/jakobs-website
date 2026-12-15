@@ -1,7 +1,4 @@
 import { useEffect, useId, useRef } from "react";
-import { useSpin } from "@/lib/motion-clock";
-
-const SWEEP_SECONDS = 10;
 
 /**
  * Home emblem ("ring, moon and seven"): a tally ring with a sweeping light, a true crescent
@@ -43,9 +40,6 @@ function Moon() {
 export function HomeEmblem() {
   const clip = useId().replace(/:/g, "");
   const orbit = useRef<SVGSVGElement>(null);
-  // The sweep turns its conic mask while the ticks inside turn back, so the ticks hold still and only the light moves.
-  const sweep = useSpin<HTMLSpanElement>(SWEEP_SECONDS);
-  const sweepArt = useSpin<HTMLSpanElement>(-SWEEP_SECONDS);
   useEffect(() => {
     // Respect "reduce motion": freeze the orbiting lights (the CSS sweep stops via a media query).
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) orbit.current?.pauseAnimations?.();
@@ -56,8 +50,8 @@ export function HomeEmblem() {
       <path d={TICKS} strokeWidth={0.7} opacity={0.18} />
       <Moon />
     </svg>
-    <span ref={sweep} className="emblem-layer emblem-sweep" aria-hidden="true">
-      <span ref={sweepArt} className="emblem-sweep-art"><svg viewBox="0 0 200 200" fill="none" stroke="currentColor" width="100%" height="100%"><path d={TICKS} strokeWidth={0.7} /></svg></span>
+    <span className="emblem-layer emblem-sweep" aria-hidden="true">
+      <svg className="emblem-sweep-art" viewBox="0 0 200 200" fill="none" stroke="currentColor"><path d={TICKS} strokeWidth={0.7} /></svg>
     </span>
     {SHOW_LIGHTS && <svg ref={orbit} className="emblem-layer emblem-orbit" viewBox="0 0 200 200" fill="none" stroke="currentColor" aria-hidden="true">
       <defs><clipPath id={clip}><rect x={0} y={0} width={200} height={C} /></clipPath></defs>
