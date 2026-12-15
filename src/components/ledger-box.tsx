@@ -1,4 +1,5 @@
-import { createContext, memo, useContext, useRef } from "react";
+import { createContext, memo, useContext, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { BoardState, LedgerBoxState } from "@/lib/board-state";
 
@@ -81,6 +82,8 @@ export function ledgerTotal(rows: LedgerBoxState["rows"]) {
   return `$${sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${suffix}`;
 }
 
+type EditTarget = { field: "label" } | { rowId: string; field: "key" | "value" };
+
 export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: {
   box: LedgerBoxState; n: number;
   gesture: Record<string, (e: React.PointerEvent<HTMLElement>) => void>;
@@ -114,10 +117,23 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
   const percent = goal && goal > 0 ? goalPercent(sum, goal) : null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
+  // Touch screens: the fields are tiny at board zoom, so tapping one opens a full-size edit bar at the top of the screen.
+  // flushSync + focus inside the tap keeps the iPhone keyboard up while focus moves to the big field.
+  const [edit, setEdit] = useState<EditTarget | null>(null);
+  const sheetInput = useRef<HTMLInputElement>(null);
+  const openSheet = (target: EditTarget) => (e: React.FocusEvent<HTMLInputElement>) => {
+    if (typeof window === "undefined" || !window.matchMedia("(pointer: coarse)").matches) return;
+    flushSync(() => setEdit(target));
+    if (sheetInput.current) { sheetInput.current.focus({ preventScroll: true }); sheetInput.current.select(); } else e.target.blur();
+  };
+  const editRow = edit && edit.field !== "label" ? box.rows.find(r => r.id === edit.rowId) : undefined;
+  const sheetValue = !edit ? "" : edit.field === "label" ? box.label : editRow ? editRow[edit.field] : "";
+  const sheetName = !edit ? "" : edit.field === "label" ? "Box title" : edit.field === "key" ? "Code" : `${editRow?.key || "Line"} amount`;
+  const setSheet = (value: string) => { if (!edit) return; if (edit.field === "label") onChange({ label: value }); else setRow(edit.rowId, { [edit.field]: value }); };
   return <div role="group" aria-label={`Dashboard box ${n}`} tabIndex={-1} className="floating-box glow-box ledger-box flex flex-col gap-1.5 p-3"
     style={{ left: box.x, top: box.y, width: box.width }} {...gesture}>
     <TitleAlignButton centered={box.centered === true} label={box.label || `Dashboard box ${n}`} onToggle={() => onChange({ centered: !box.centered })} />
-    <input aria-label={`Dashboard box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })} placeholder="Title"
+    <input aria-label={`Dashboard box ${n} title`} value={box.label} onChange={e => onChange({ label: e.target.value })} placeholder="Title" onFocus={openSheet({ field: "label" })}
       style={{ fontSize: 9 * k, textAlign: box.centered ? "center" : "left" }} className="box-title bg-transparent font-semibold uppercase leading-tight tracking-widest outline-none" />
     {jumps.length > 0 && <div className="ledger-jumps" role="group" aria-label="Open a tab" style={{ fontSize: 9 * k }} onPointerDown={stop}>
       {jumps.map(({ code, place }) => <button key={code} type="button" className="ledger-jump" aria-label={`Open ${code}`} title={`Open ${code}`}
@@ -127,10 +143,10 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
       {rows.map(row => <div key={row.id} className="ledger-row" data-highlight={row.highlight ? "" : undefined}>
         <button type="button" className="ledger-mark" aria-pressed={row.highlight === true} aria-label={`${row.highlight ? "Unhighlight" : "Highlight"} ${row.key || "line"}`}
           title={row.highlight ? "Remove highlight" : "Highlight this line"} onClick={() => setRow(row.id, { highlight: !row.highlight })} />
-        <input className="ledger-key" aria-label="Code" value={row.key} placeholder="1.1" size={Math.max(3, row.key.length)} onChange={e => setRow(row.id, { key: e.target.value })} />
+        <input className="ledger-key" aria-label="Code" value={row.key} placeholder="1.1" size={Math.max(3, row.key.length)} onChange={e => setRow(row.id, { key: e.target.value })} onFocus={openSheet({ rowId: row.id, field: "key" })} />
         {nets.get(row.id)
           ? <output className="ledger-value ledger-net" aria-label={`${row.key} net`} title={`Net of every ${row.key}.… line`}>{row.value}</output>
-          : <input className="ledger-value" aria-label={`${row.key || "Line"} amount`} value={row.value} placeholder="$0.00/m" onChange={e => setRow(row.id, { value: e.target.value })} />}
+          : <input className="ledger-value" aria-label={`${row.key || "Line"} amount`} value={row.value} placeholder="$0.00/m" onChange={e => setRow(row.id, { value: e.target.value })} onFocus={openSheet({ rowId: row.id, field: "value" })} />}
         <button type="button" className="ledger-remove" aria-label={`Remove ${row.key || "line"}`} title="Remove this line"
           onClick={() => onChange({ rows: latest.current.rows.filter(r => r.id !== row.id) })}>×</button>
       </div>)}
@@ -144,6 +160,16 @@ export const LedgerBox = memo(function LedgerBox({ box, n, gesture, onChange }: 
       <b>{percent}%</b>
     </div>}
     <span className="outer-resize" aria-hidden="true" title="Drag to resize the box" />
+    {edit && createPortal(<div data-no-subtab-prompt className="ledger-sheet glow-box" role="dialog" aria-label={`Edit ${sheetName}`}
+      onPointerDown={stop} onPointerUp={stop} onClick={stop}>
+      <label>
+        <span>{sheetName}</span>
+        <input ref={sheetInput} value={sheetValue} onChange={e => setSheet(e.target.value)} onBlur={() => setEdit(null)}
+          onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); } }}
+          enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={edit.field === "value" ? "$0.00/m" : edit.field === "key" ? "A1.1" : "Title"} />
+      </label>
+      <button type="button" onPointerDown={e => e.preventDefault()} onClick={() => setEdit(null)}>Done</button>
+    </div>, document.body)}
   </div>;
 }, (a, b) => a.box === b.box && a.n === b.n && a.gesture === b.gesture);
 

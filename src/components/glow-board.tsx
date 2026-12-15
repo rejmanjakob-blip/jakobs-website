@@ -198,7 +198,7 @@ export function GlowBoard() {
         {allMuted ? <VolumeX strokeWidth={1.5} /> : <Volume2 strokeWidth={1.5} />}</Button>
       <BoardSaveMenu snapshot={board} onRestore={restoreBoard} onMerge={setBoard} />
       <Button variant="outline" aria-label="How to use" title="How to use" aria-expanded={helpOpen} data-no-subtab-prompt
-        className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHelpOpen(v => !v)}><CircleHelp strokeWidth={1.5} /></Button>
+        className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHelpOpen(v => !v)}><CircleHelp strokeWidth={1.25} /></Button>
     </nav>
     {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     {subtabPrompt.open && <div ref={subtabPrompt.prompt} role="dialog" aria-modal="false" aria-labelledby="add-subtab-title" className="subtab-prompt glow-box">
