@@ -6,7 +6,6 @@ import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
 import { findAllRings, findCircles, findRings, ringClip } from "@/lib/find-circle";
 const spinsOf = (photo: Photo) => photo.spins ?? (photo.spin ? [photo.spin] : []);
 import { applyPreset, currentPreset, presetBands, splitCircles } from "@/lib/spin-presets";
-import { useSpin } from "@/lib/motion-clock";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
 export type Photo = { locked?: boolean | undefined; spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
@@ -284,17 +283,12 @@ function RingSpin({ photo, circle, index, fw, fh, left, top }: { photo: Photo; c
   return <>{mixed.map((band, k) => {
     // Only a square around the ring turns (not a full copy of the picture), so each layer stays small.
     const x = circle.cx * fw, y = circle.cy * fh, R = band.r1 * fw;
-    return <SpinLayer key={`${s}-${k}`} seconds={band.seconds} style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: left + x - R, top: top + y - R,
-      clipPath: ringClip(R, R, band.r0 * fw, R) }}>
+    // Full-smoothness CSS spin (the user's choice): these big rings run at the screen's refresh rate.
+    return <div key={`${s}-${k}`} aria-hidden="true" className="photo-spin" style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: left + x - R, top: top + y - R,
+      clipPath: ringClip(R, R, band.r0 * fw, R), animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }}>
       <img src={photo.src} alt="" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: R - x, top: R - y, maxWidth: "none" }} />
-    </SpinLayer>;
+    </div>;
   })}</>;
-}
-
-/** One ring layer, turned by the shared motion clock (negative seconds: backwards). */
-function SpinLayer({ seconds, style, children }: { seconds: number; style: React.CSSProperties; children: React.ReactNode }) {
-  const ref = useSpin<HTMLDivElement>(seconds);
-  return <div ref={ref} aria-hidden="true" className="photo-spin" style={style}>{children}</div>;
 }
 
 export function InsertPhoto({ editor, children, className = "glow-button mx-auto flex aspect-square h-auto w-full p-1" }: { editor: Editor; children?: React.ReactNode; className?: string }) {

@@ -450,7 +450,8 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .zoom-controls { background: transparent !important; }
 
 /* Spinning cut-out of a round shape inside a picture (picture tools ◎). */
-.photo-spin { pointer-events: none; will-change: transform; } /* turned by the shared motion clock */
+.photo-spin { animation-name: hud-spin; animation-timing-function: linear; animation-iteration-count: infinite; pointer-events: none; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .photo-spin { animation-duration: 240s !important; } }
 
 /* Ring speed panel for spinning pictures. */
 .rings-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
