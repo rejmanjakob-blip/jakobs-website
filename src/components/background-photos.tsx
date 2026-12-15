@@ -3,9 +3,9 @@ import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { uploadVideo, useVideoUrl } from "@/lib/video-storage";
-import { findCircles, findRings } from "@/lib/find-circle";
-import { spinsOf } from "@/components/circle-spin-controls";
-import { applyPreset, currentPreset, splitCircles } from "@/lib/spin-presets";
+import { findAllRings, findCircles, findRings, ringClip } from "@/lib/find-circle";
+const spinsOf = (photo: Photo) => photo.spins ?? (photo.spin ? [photo.spin] : []);
+import { applyPreset, currentPreset, presetBands, splitCircles } from "@/lib/spin-presets";
 
 type PhotoSpin = { cx: number; cy: number; r: number; seconds: number; bands?: { r0: number; r1: number; seconds: number }[] | undefined };
 export type Photo = { locked?: boolean | undefined; spin?: PhotoSpin | undefined; spins?: PhotoSpin[] | undefined; id: string; src: string; muted?: boolean | undefined; volume?: number | undefined; x: number; y: number; width: number; ratio: number; rotation: number; flipped: boolean; video?: boolean | undefined; crop?: Crop | undefined; collapsed?: boolean | undefined; title?: string | undefined; titleX?: number | undefined; titleY?: number | undefined; group?: string | undefined };
@@ -125,8 +125,9 @@ type Editor = ReturnType<typeof useBackgroundPhotos>;
 export const MediaHiddenContext = createContext(false);
 
 /** A locked still picture is part of the background: no selecting, moving or resizing, and taps pass through to the page. */
-export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1 }: { editor: Editor; centered?: boolean; scale?: number }) {
+export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1, spin = false }: { editor: Editor; centered?: boolean; scale?: number; spin?: boolean }) {
   const hidden = useContext(MediaHiddenContext);
+  const biggest = useBiggestCircle(lockable.photos, spin && !hidden);
   const rawEditor = lockable.photos.some(p => p.id === lockable.selected && p.locked && !p.video) ? { ...lockable, selected: null } : lockable;
   const editor = hidden ? { ...rawEditor, photos: rawEditor.photos.filter(p => p.video).map(p => p.collapsed ? p : { ...p, collapsed: true, titleX: p.titleX ?? p.x, titleY: p.titleY ?? p.y }), selected: null } : rawEditor;
   const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean; group?: Photo[] | undefined } | null>(null);
@@ -225,6 +226,7 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
       {(() => { const c = photo.crop ?? NO_CROP; const fw = photo.width / (1 - c.left - c.right); const fh = photo.width / photo.ratio / (1 - c.top - c.bottom);
         return <div className={`photo-crop ${photo.flipped ? "photo-flipped" : ""}`}>{photo.video ? <BoardVideo path={photo.src} sound={photo} selected={editor.selected === photo.id} onSound={changes => editor.update(photo.id, changes)} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none", objectFit: "cover" }} /> : <>
           <img src={photo.src} alt="Uploaded background photo" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: -c.left * fw, top: -c.top * fh, maxWidth: "none" }} />
+          {biggest?.id === photo.id && cutting !== photo.id && <RingSpin photo={photo} circle={biggest.circle} index={biggest.index} fw={fw} fh={fh} left={-c.left * fw} top={-c.top * fh} />}
         </>}</div>; })()}
       {cutting === photo.id && <span className="photo-cut-frame" aria-hidden="true" />}
     </div>)}
@@ -240,6 +242,50 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
     </div>}
   </div>
   </>;
+}
+
+/**
+ * Spinning rings for the one biggest circle on Rig and Money (useBiggestCircle): the circle is split into its
+ * rings, normalised to 4–7 layers, and each layer turns at its own random speed and
+ * direction (seeded by picture id, circle and layer, so it is the same on every visit). Nothing is saved.
+ */
+type RingCircle = Awaited<ReturnType<typeof findAllRings>>[number];
+/** The one biggest circle on the screen (largest drawn radius, inside its picture's crop), found from every still picture. */
+function useBiggestCircle(photos: Photo[], on: boolean): { id: string; index: number; circle: RingCircle } | null {
+  const [found, setFound] = useState<Record<string, RingCircle[]>>({});
+  const sources = on ? [...new Set(photos.filter(p => !p.video).map(p => p.src))] : [];
+  const key = sources.map(s => s.length + s.slice(-24)).join("|");
+  useEffect(() => {
+    let live = true;
+    for (const src of sources) void findAllRings(src).then(circles => { if (live) setFound(f => f[src] ? f : { ...f, [src]: circles }); });
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!on) return null;
+  let best: { id: string; index: number; circle: RingCircle; size: number } | null = null;
+  for (const photo of photos) {
+    if (photo.video) continue;
+    const c = photo.crop ?? NO_CROP, fw = photo.width / (1 - c.left - c.right);
+    (found[photo.src] ?? []).forEach((circle, index) => {
+      const inside = circle.cx > c.left && circle.cx < 1 - c.right && circle.cy > c.top && circle.cy < 1 - c.bottom;
+      if (inside && (!best || circle.r * fw > best.size)) best = { id: photo.id, index, circle, size: circle.r * fw };
+    });
+  }
+  return best;
+}
+
+function RingSpin({ photo, circle, index, fw, fh, left, top }: { photo: Photo; circle: RingCircle; index: number; fw: number; fh: number; left: number; top: number }) {
+  const s = index;
+  const bands = presetBands({ ...circle, seconds: 60 }, 0, `${photo.id}:${s}`);
+  // Always some rings each way: if the dice gave one direction only, every other ring turns back.
+  const mixed = bands.every(b => b.seconds > 0) || bands.every(b => b.seconds < 0) ? bands.map((b, k) => k % 2 ? { ...b, seconds: -b.seconds } : b) : bands;
+  return <>{mixed.map((band, k) => {
+    // Only a square around the ring turns (not a full copy of the picture), so each layer stays small.
+    const x = circle.cx * fw, y = circle.cy * fh, R = band.r1 * fw;
+    return <div key={`${s}-${k}`} aria-hidden="true" className="photo-spin" style={{ position: "absolute", overflow: "hidden", width: 2 * R, height: 2 * R, left: left + x - R, top: top + y - R,
+      clipPath: ringClip(R, R, band.r0 * fw, R), animationDuration: `${Math.abs(band.seconds)}s`, animationDirection: band.seconds < 0 ? "reverse" : "normal" }}>
+      <img src={photo.src} alt="" draggable={false} style={{ position: "absolute", width: fw, height: fh, left: R - x, top: R - y, maxWidth: "none" }} />
+    </div>;
+  })}</>;
 }
 
 export function InsertPhoto({ editor, children, className = "glow-button mx-auto flex aspect-square h-auto w-full p-1" }: { editor: Editor; children?: React.ReactNode; className?: string }) {

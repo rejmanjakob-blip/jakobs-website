@@ -39,15 +39,3 @@ describe("spin presets", () => {
   });
 });
 
-import { isCirclePiece, nextPreset, SPIN_OFF } from "@/lib/spin-presets";
-describe("one-button spin", () => {
-  it("cycles Drift → Clockwork → Surge → off → Drift, and recognises off", () => {
-    expect([0, 1, 2, SPIN_OFF].map(nextPreset)).toEqual([1, 2, SPIN_OFF, 0]);
-    expect(currentPreset(applyPreset([photo()], SPIN_OFF))).toBe(SPIN_OFF);
-  });
-  it("knows a split-out circle from a whole picture", () => {
-    const [rest, piece] = splitCircles(photo(), 0, () => "new");
-    expect(isCirclePiece(piece!)).toBe(true);
-    expect(isCirclePiece(rest!)).toBe(false);
-  });
-});

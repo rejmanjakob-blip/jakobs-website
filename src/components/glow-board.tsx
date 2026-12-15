@@ -258,6 +258,9 @@ export function GlowBoard() {
 
 type Item = MetricState & { text: string };
 
+/** Parent tabs whose ring pictures turn on their own, ring by ring. */
+const SPINNING_TABS = new Set(["rig", "money"]);
+
 type DashboardProps = { state: DashboardState | undefined; index: number; child: number | null; onUpdate: (index: number, child: number | null, update: (state: DashboardState) => DashboardState) => void; parentTitle?: string };
 const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, parentTitle }: DashboardProps) {
   const onChange = useCallback((update: (state: DashboardState) => DashboardState) => onUpdate(index, child, update), [onUpdate, index, child]);
@@ -291,7 +294,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
-      <BackgroundPhotos editor={photos} scale={zoom} />
+      <BackgroundPhotos editor={photos} scale={zoom} spin={child === null && SPINNING_TABS.has(title.trim().toLowerCase())} />
       <header className="pointer-events-none relative z-10 flex flex-nowrap items-start justify-between gap-2">
         <div className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-2">
           {parentTitle !== undefined && <>
@@ -385,7 +388,7 @@ const HELP: [string, string][] = [
   ["Sub tabs", "Click an open tab to see its sub tabs and + sub tab. Drag them up or down to reorder; hold one for 3 seconds to delete it."],
   ["Add things", "The square buttons on the right of a dashboard add pictures, videos, a bar graph, a progress bar or a note."],
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
-  ["Pictures", "Click a picture for rotate, flip and cut options. Hover a circle inside a picture (or tap the picture on a phone) and press ◎ Spin to make it rotate in layers, ◎ Stop to stop it. The ◌ button beside the zoom controls runs every circle on the screen at once: Drift, Clockwork, Surge, then off. ◫ splits a picture into one small picture per spinning circle (the picture stays behind, still). Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
+  ["Pictures", "Click a picture for rotate, flip and cut options. On the Rig and Money tabs, the rings in every picture turn on their own, each ring at its own speed and direction. ◫ splits a picture into one small picture per circle (the picture stays behind). Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
   ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
   ["Dashboard boxes", "The last insert button adds a dashboard box: a title plus lines with their own code (A1.1) and amount ($150/m) fields. Tap the dot on a line to highlight it, + line adds one, × removes one; amounts are totalled at the bottom."],
   ["Titles", "Hover a note or dashboard box and press the small lines button on its top-left corner to center its title (press again to align left)."],

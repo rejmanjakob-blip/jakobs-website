@@ -74,18 +74,6 @@ export function currentPreset(photos: Photo[]): number {
   return Math.max(0, found);
 }
 
-/** The one-button cycle: Drift → Clockwork → Surge → off → Drift. */
-export const nextPreset = (preset: number) => preset === SPIN_OFF ? 0 : preset + 1 >= SPIN_PRESETS.length ? SPIN_OFF : preset + 1;
-export const presetName = (preset: number) => preset === SPIN_OFF ? "Off" : SPIN_PRESETS[preset]!.name;
-
-/** A picture made by splitting: one circle that fills its whole (cropped) picture. Its spin is run by the side button. */
-export function isCirclePiece(photo: Photo): boolean {
-  const spins = photo.spins ?? [];
-  if (spins.length !== 1 || !photo.crop) return false;
-  const fw = photo.width / (1 - photo.crop.left - photo.crop.right);
-  return Math.abs(2 * spins[0]!.r * fw - photo.width) < 2;
-}
-
 /**
  * Cut every spinning circle out of a picture as its own small picture, placed exactly where it was (crop,
  * flip and rotation included), keeping its spin. The original picture stays behind without spinning.

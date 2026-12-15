@@ -24,27 +24,6 @@ function pixels(image: HTMLImageElement, maxSide: number) {
   return { w, h, data: ctx.getImageData(0, 0, w, h).data };
 }
 
-export async function findCircle(src: string): Promise<SpinCircle> {
-  const image = await load(src);
-  const px = image && pixels(image, 320);
-  if (!px) return { cx: 0.5, cy: 0.5, r: 0.48 };
-  const { w, h, data } = px;
-  const fallback = { cx: 0.5, cy: 0.5, r: Math.min(1, h / w) * 0.48 };
-  // Background brightness = average of the border pixels; "bright" = clearly above it.
-  let border = 0, count = 0;
-  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
-  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const i = (y * w + x) * 4; border += (data[i]! + data[i + 1]! + data[i + 2]!) / 3; count++; }
-  const threshold = border / count + 45;
-  let minX = w, minY = h, maxX = -1, maxY = -1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4;
-    if ((data[i]! + data[i + 1]! + data[i + 2]!) / 3 > threshold) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-  }
-  if (maxX < 0 || maxX - minX < w * 0.1 || maxY - minY < h * 0.1) return fallback;
-  const cx = (minX + maxX + 1) / 2, cy = (minY + maxY + 1) / 2;
-  const radius = Math.max(maxX - minX + 1, maxY - minY + 1) / 2 + 1.5;
-  return { cx: cx / w, cy: cy / h, r: radius / w };
-}
 
 /**
  * Splits the circle into rings: averages brightness at each distance from the centre, treats dark stretches
@@ -164,4 +143,15 @@ async function detectCircles(src: string): Promise<SpinCircle[]> {
     .filter(({ bw, bh }) => Math.max(bw, bh) >= minSide && bw / bh > 0.7 && bw / bh < 1.4)
     .map(({ bw, bh, b }) => ({ cx: (b.x0 + b.x1 + 1) / 2 / w, cy: (b.y0 + b.y1 + 1) / 2 / h, r: (Math.max(bw, bh) / 2 + 1.5) / w }))
     .sort((p, q) => p.cy - q.cy || p.cx - q.cx);
+}
+
+/**
+ * Every circle in a picture split into its rings (cached per picture), for screens whose pictures spin on
+ * their own. Nothing is saved: the rings are found again from the image on each visit.
+ */
+const ringsCache = new Map<string, Promise<(SpinCircle & { bands: SpinBand[] })[]>>();
+export function findAllRings(src: string): Promise<(SpinCircle & { bands: SpinBand[] })[]> {
+  let found = ringsCache.get(src);
+  if (!found) { found = findCircles(src).then(circles => Promise.all(circles.map(async circle => ({ ...circle, bands: await findRings(src, circle) })))); ringsCache.set(src, found); }
+  return found;
 }

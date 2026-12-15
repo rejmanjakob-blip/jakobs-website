@@ -3,23 +3,20 @@ import { useEffect, useRef } from "react";
 /**
  * Eight small glowing rings drawn in the style of the circular HUD pictures on the board (segmented arcs,
  * tick rings, blocky bands, crosshair ticks). They sit in a row just left of the zoom buttons.
- * Each spins at its own speed; rings 1, 3, 5 and 6 "breathe", easing up to twice their base speed and back down
- * (rings 1 and 3 dip to half their base speed at the slow end, rings 5 and 6 to their base speed).
- * CSS rotation plus a light playback-rate nudge each frame, so it costs almost nothing to run.
+ * Each spins at its own steady speed: plain CSS rotation, so it costs almost nothing to run.
  */
 // Rings run left to right. Most turn in 0.234375 s; ring 3 in 0.46875 s; ring 6 at 5/6 that pace (0.28125 s);
-// ring 8 twice as fast (0.1171875 s). "breathe" is the seconds for one slow-fast-slow cycle (0 = steady);
-// breathing rings swing between "slowest" × and "fastest" × (default 2 ×) their base speed.
+// ring 8 twice as fast (0.1171875 s).
 const FASTEST = 0.46875;
 const RINGS = [
-  { name: "one", seconds: FASTEST / 2, breathe: 3.2, slowest: 0.5 },
-  { name: "two", seconds: FASTEST / 2, breathe: 0 },
-  { name: "three", seconds: FASTEST, breathe: 4.6, slowest: 0.5 },
-  { name: "four", seconds: FASTEST / 2, breathe: 0 },
-  { name: "five", seconds: FASTEST / 2, breathe: 2.7, slowest: 1 },
-  { name: "six", seconds: (FASTEST / 2) * 6 / 5, breathe: 3.9, slowest: 1 / 3, fastest: 3 }, // 5/6 the speed of the others; swings 1/3 × to 3 ×
-  { name: "seven", seconds: FASTEST / 2, breathe: 0 },
-  { name: "eight", seconds: FASTEST / 4, breathe: 0 },          // twice as fast as the others
+  { name: "one", seconds: FASTEST / 2 },
+  { name: "two", seconds: FASTEST / 2 },
+  { name: "three", seconds: FASTEST },
+  { name: "four", seconds: FASTEST / 2 },
+  { name: "five", seconds: FASTEST / 2 },
+  { name: "six", seconds: (FASTEST / 2) * 6 / 5 }, // 5/6 the speed of the others
+  { name: "seven", seconds: FASTEST / 2 },
+  { name: "eight", seconds: FASTEST / 4 },          // twice as fast as the others
 ] as const;
 
 export function HudRings() {
@@ -27,8 +24,6 @@ export function HudRings() {
   useEffect(() => {
     const el = row.current;
     if (!el) return;
-    let lastPlace = 0;
-    let breathing: { animation: Animation; low: number; high: number; period: number; i: number }[] = [];
     const place = () => {
       // Line up just left of whichever zoom buttons are showing (home or dashboard).
       const zoom = [...document.querySelectorAll<HTMLElement>(".zoom-controls")].find(z => z.offsetParent);
@@ -39,21 +34,11 @@ export function HudRings() {
       el.style.bottom = `${Math.round(shell.bottom - z.bottom + (z.height - el.offsetHeight) / 2)}px`;
       el.style.opacity = "1";
     };
-    const tick = () => {
-      if (document.hidden) return;
-      const now = performance.now();
-      // Breathing rings: playback rate eases smoothly between their slowest multiple and 2× their base speed.
-      // Updated ~12×/s from a cached list (not every frame): the spin itself stays smooth, and the page does far less work.
-      if (!breathing.length) breathing = [...el.querySelectorAll<HTMLElement>(".hud-ring")].flatMap((ring, i) => {
-        const spec = RINGS[i], animation = ring.getAnimations?.()[0];
-        if (!spec?.breathe || !animation) return [];
-        return [{ animation, low: "slowest" in spec ? spec.slowest : 1, high: "fastest" in spec ? spec.fastest : 2, period: spec.breathe, i }];
-      });
-      for (const b of breathing) b.animation.playbackRate = (b.low + b.high) / 2 + ((b.high - b.low) / 2) * Math.sin((now / 1000) * (2 * Math.PI / b.period) + b.i);
-      if (now - lastPlace > 400) { lastPlace = now; place(); }
-    };
+    // Only the row's position is checked (once a second, for tab changes); the spinning is pure CSS, so no
+    // script runs per frame. The old per-ring "breathing" speed changes were dropped: they cost the most.
+    const tick = () => { if (!document.hidden) place(); };
     tick();
-    const timer = window.setInterval(tick, 83);
+    const timer = window.setInterval(tick, 1000);
     window.addEventListener("resize", place);
     return () => { window.clearInterval(timer); window.removeEventListener("resize", place); };
   }, []);

@@ -76,8 +76,10 @@ function localSaves(): Plugin {
         const folder = path.join(dir, "history", `slot-${slot}`);
         await mkdir(folder, { recursive: true });
         const copies = (await readdir(folder)).filter(name => name.endsWith(".json")).sort();
-        const newest = copies.at(-1);
-        const newestTime = newest ? (await stat(path.join(folder, newest))).mtimeMs : 0;
+        // The newest copy by time, not by name: hand-named copies (e.g. "blank-overwrite-…") sort after dated
+        // ones and made every autosave look 10 minutes past the last copy, so each save copied the whole slot.
+        let newestTime = 0;
+        for (const name of copies) newestTime = Math.max(newestTime, (await stat(path.join(folder, name))).mtimeMs);
         const shrinking = incomingSize < current.size * 0.5;
         if (!shrinking && Date.now() - newestTime < HISTORY_GAP) return;
         const stamp = current.mtime.toISOString().replace(/[:.]/g, "-");
