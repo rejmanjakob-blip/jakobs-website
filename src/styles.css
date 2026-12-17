@@ -547,7 +547,7 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 @media (max-width: 767px) { .domain-rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); right: max(8px, env(safe-area-inset-right)); bottom: auto; gap: 0 2px; }
   .domain-ring { min-width: 0; gap: 3px; } .domain-ring svg { width: 24px; height: 24px; } .domain-ring-label { font-size: 8px; } }
 /* Summary line (e.g. A1): live net of its A1.x lines, read-only. */
-.ledger-net { display: block; font-weight: 700; border-style: dashed; }
+.ledger-net { display: block; font-weight: 700; }
 /* Scoreboard circles (A1 … A6) that open each code's subtab, and the back circle on those subtabs. */
 .ledger-jumps { display: flex; gap: 2px; }
 .ledger-jump { flex: 1 1 0; min-width: 0; display: grid; place-items: center; padding: 2px 0; background: transparent; color: var(--foreground); cursor: pointer; touch-action: manipulation; }
