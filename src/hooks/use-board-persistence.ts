@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { applyResets, mergeBoards, type BoardState } from "@/lib/board-state";
+import { cacheBoard, readCachedBoard, saveStamp } from "@/lib/board-cache";
 import { lastSlot, OutdatedPageError, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
 
 export type SaveStatus = "loading" | "saving" | "saved" | "error" | "conflict";
@@ -7,6 +8,10 @@ export type SaveStatus = "loading" | "saving" | "saved" | "error" | "conflict";
 /**
  * Opens the slot this browser last used (slot 1 the first time), then autosaves every
  * change to that slot. Writes are queued so manual saves and autosaves never overlap.
+ *
+ * Instant start: this device keeps a copy of the last board it saved or opened (board-cache). It is
+ * shown as soon as the page starts; when the real save answers, a matching stamp means nothing changed,
+ * a newer save replaces it (or is merged with edits made meanwhile). Autosave waits for the real save.
  *
  * With cloud saving, each write says which version it was based on. If another browser saved in
  * between, its newer save is merged into what's on screen (see mergeBoards) and saving carries on;
@@ -32,27 +37,68 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const merge = useRef(onMerge);
   merge.current = onMerge;
   const merging = useRef(false);
+  /** The cached board shown before the real save answered (null once reconciled, or if none was shown). */
+  const early = useRef<{ board: BoardState; stamp: string } | null>(null);
+  const [ready, setReady] = useState(false);
+  /** Keeps this device's copy in step with a board that is now stored in the slot. */
+  const remember = (target: number, board: BoardState, version: number, savedAt?: string | undefined) => cacheBoard({ slot: target, board, stamp: saveStamp(version, savedAt) });
 
-  const applyLoaded = (target: number, loaded: { board: BoardState; version: number } | null) => {
+  const applyLoaded = (target: number, loaded: { board: BoardState; version: number; saved_at?: string | undefined } | null) => {
+    early.current = null;
     if (loaded) {
+      remember(target, loaded.board, loaded.version, loaded.saved_at);
       // Overdue scheduled resets are applied before the board is shown; autosave then stores them.
       const board = applyResets(loaded.board, new Date()) ?? loaded.board;
       latest.current = board; restore.current(board); version.current = loaded.version;
       saved.current = loaded.board;
     } else { version.current = 0; saved.current = latest.current; }
     conflict.current = false;
-    activeSlot.current = target; setSlot(target); setStatus("saved"); setError("");
+    activeSlot.current = target; setSlot(target); setStatus("saved"); setError(""); setReady(true);
+  };
+  /** The real save answered after the cached copy was shown. */
+  const reconcile = (target: number, shown: { board: BoardState; stamp: string }, loaded: { board: BoardState; version: number; saved_at?: string | undefined } | null) => {
+    const stamp = loaded ? saveStamp(loaded.version, loaded.saved_at) : "";
+    if (!loaded || (stamp && stamp === shown.stamp)) {
+      // Same save as the copy on screen: keep the screen as it is (with any edits made meanwhile).
+      early.current = null;
+      saved.current = loaded ? shown.board : latest.current; version.current = loaded?.version ?? 0; conflict.current = false;
+      activeSlot.current = target; setSlot(target); setStatus("saved"); setError("");
+      return;
+    }
+    if (latest.current === early.current?.board || latest.current === shown.board) { applyLoaded(target, loaded); return; }
+    // Edited while a newer save was on its way: fold both together; autosave then stores the result.
+    early.current = null;
+    remember(target, loaded.board, loaded.version, loaded.saved_at);
+    saved.current = loaded.board; version.current = loaded.version; conflict.current = false;
+    merge.current(board => mergeBoards(shown.board, board, loaded.board));
+    activeSlot.current = target; setSlot(target); setStatus("saving"); setError("");
   };
 
   useEffect(() => {
     let cancelled = false;
     const target = lastSlot();
-    readSave(target).then(loaded => { if (!cancelled) applyLoaded(target, loaded); }, () => {
+    let shown: { board: BoardState; stamp: string } | null = null;
+    const cached = readCachedBoard().then(copy => {
+      if (cancelled || !copy || copy.slot !== target) return;
+      shown = { board: copy.board, stamp: copy.stamp };
+      const board = applyResets(copy.board, new Date()) ?? copy.board;
+      early.current = { board, stamp: copy.stamp };
+      latest.current = board; restore.current(board); setReady(true);
+    });
+    const real = readSave(target);
+    // The cached copy goes up first whenever it is ready first; the real save is applied after it either way.
+    void cached.then(() => real).then(loaded => {
+      if (cancelled) return;
+      if (shown) reconcile(target, shown, loaded); else applyLoaded(target, loaded);
+    }, () => {
       // Never autosave over a slot that could not be read; the person picks a slot instead.
       if (cancelled) return;
+      setReady(true);
       setStatus("error"); setError(`Could not open slot ${target}. Pick a slot to keep saving.`);
     });
-    return () => { cancelled = true; };
+    // Never leave the board hidden for long if the save is slow to answer.
+    const fallback = window.setTimeout(() => setReady(true), 8000);
+    return () => { cancelled = true; window.clearTimeout(fallback); };
   }, []);
 
   const write = (data: { slot: number; snapshot: BoardState; overwrite: boolean; baseVersion?: number | null }) => {
@@ -72,6 +118,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       const base = saved.current ?? loaded.board;
       const theirs = loaded.board;
       saved.current = theirs; version.current = loaded.version; conflict.current = false;
+      remember(target, theirs, loaded.version, loaded.saved_at);
       merge.current(board => mergeBoards(base, board, theirs));
       setStatus("saving"); setError("");
     } finally { merging.current = false; }
@@ -83,6 +130,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       .then(result => {
         if (activeSlot.current !== target) return;
         saved.current = board; version.current = result.version; setError("");
+        remember(target, board, result.version, result.saved_at);
         setStatus(latest.current === board ? "saved" : "saving");
       })
       .catch(err => {
@@ -129,7 +177,8 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   }, []);
 
   const flush = async () => { await queue.current.catch(() => {}); };
-  const selectSlot = (target: number, board: BoardState, loadedVersion = 0) => {
+  const selectSlot = (target: number, board: BoardState, loadedVersion = 0, savedAt?: string | undefined) => {
+    remember(target, board, loadedVersion, savedAt);
     activeSlot.current = target;
     saved.current = board;
     version.current = loadedVersion;
@@ -146,6 +195,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     const board = latest.current;
     const result = await write({ slot: target, snapshot: board, overwrite: true, baseVersion: null });
     saved.current = board; version.current = result.version; setStatus("saved"); setError("");
+    remember(target, board, result.version, result.saved_at);
   };
   /** Saves what's on screen to the active slot right away (used before switching slots). */
   const saveNow = async (board: BoardState) => {
@@ -153,6 +203,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     if (target === null || conflict.current || board === saved.current) return;
     const result = await write({ slot: target, snapshot: board, overwrite: true, baseVersion: version.current });
     saved.current = board; version.current = result.version;
+    remember(target, board, result.version, result.saved_at);
   };
-  return { slot, status, selectSlot, write, flush, error, resolveConflict, saveNow };
+  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow };
 }

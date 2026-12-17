@@ -18,6 +18,9 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
   const [confirm, setConfirm] = useState<{ slot: number; action: "overwrite" | "load" } | null>(null);
   const persistence = useBoardPersistence(snapshot, onRestore, onMerge);
   useEffect(() => { void saveLocation().then(setWhere, () => {}); }, []);
+  // Board content stays hidden until the saved board (or this device's copy of it) is on screen,
+  // so the blank starting board never flashes up first (styles.css: html:not([data-board-ready])).
+  useEffect(() => { document.documentElement.toggleAttribute("data-board-ready", persistence.ready); }, [persistence.ready]);
   const root = useRef<HTMLDivElement>(null);
   const lock = useRef(false);
   const close = () => { setOpen(false); setConfirm(null); setMessage(""); };
@@ -43,7 +46,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
     try {
       const saved = await persistence.write({ slot, snapshot, overwrite });
       setSlots(previous => [...previous.filter(item => item.slot !== slot), saved].sort((a, b) => a.slot - b.slot));
-      persistence.selectSlot(slot, snapshot, saved.version); setConfirm(null); setMessage(`Saved to slot ${slot}. Changes now autosave there.`);
+      persistence.selectSlot(slot, snapshot, saved.version, saved.saved_at); setConfirm(null); setMessage(`Saved to slot ${slot}. Changes now autosave there.`);
     } catch (error) {
       if (error instanceof SlotTakenError) setConfirm({ slot, action: "overwrite" });
       else throw error;
@@ -55,7 +58,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
     await persistence.flush();
     const restored = await readSave(slot);
     if (!restored) throw new Error(`Slot ${slot} is empty.`);
-    persistence.selectSlot(slot, restored.board, restored.version); onRestore(restored.board); close();
+    persistence.selectSlot(slot, restored.board, restored.version, restored.saved_at); onRestore(restored.board); close();
   });
   // First-time cloud setup on this computer: copy the saves folder into the empty cloud, then open the slot in use.
   const upload = () => void run(async () => {
@@ -63,7 +66,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
     setSlots(await listSaves());
     const target = persistence.slot ?? 1;
     const restored = await readSave(target);
-    if (restored) { persistence.selectSlot(target, restored.board, restored.version); onRestore(restored.board); }
+    if (restored) { persistence.selectSlot(target, restored.board, restored.version, restored.saved_at); onRestore(restored.board); }
     setMessage(`Uploaded ${count} save${count === 1 ? "" : "s"} to the cloud.`);
   });
   const { status, slot: activeSlot } = persistence;

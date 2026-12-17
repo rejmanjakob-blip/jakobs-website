@@ -16,7 +16,7 @@ export type SavedSlot = SaveSlot & { version: number };
 type Backend = {
   kind: SaveLocation;
   list(): Promise<SavedSlot[]>;
-  read(slot: number): Promise<{ snapshot: unknown; version: number } | null>;
+  read(slot: number): Promise<{ snapshot: unknown; version: number; saved_at?: string | undefined } | null>;
   write(slot: number, snapshot: BoardState, overwrite: boolean, baseVersion: number | null): Promise<SavedSlot>;
   putVideo(name: string, file: Blob): Promise<void>;
   getVideo(name: string): Promise<Blob | null>;
@@ -44,7 +44,8 @@ const folderBackend: Backend = {
     const res = await fetch(`/__local-saves/slots/${slot}`, { headers: HEADERS });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error("Could not open this save.");
-    return { snapshot: (await res.json()).snapshot, version: 0 };
+    const body = await res.json();
+    return { snapshot: body.snapshot, version: 0, saved_at: typeof body.saved_at === "string" ? body.saved_at : undefined };
   },
   async write(slot, snapshot, overwrite) {
     const saved_at = new Date().toISOString();
@@ -53,7 +54,8 @@ const folderBackend: Backend = {
     });
     if (res.status === 409) throw new SlotTakenError();
     if (!res.ok) throw new Error("Could not save. Your edits are still here; please try again.");
-    return { ...(await res.json()), version: 0 };
+    // The time written into the file, so a later read of this save carries the same stamp.
+    return { ...(await res.json()), saved_at, version: 0 };
   },
   async putVideo(name, file) {
     const res = await fetch(`/__local-saves/videos/${name}`, { method: "PUT", headers: HEADERS, body: file });
@@ -89,7 +91,7 @@ const browserBackend: Backend = {
   },
   async read(slot) {
     const row = await idb<StoredSlot | undefined>("slots", "readonly", s => s.get(slot));
-    return row ? { snapshot: row.snapshot, version: 0 } : null;
+    return row ? { snapshot: row.snapshot, version: 0, saved_at: row.saved_at } : null;
   },
   async write(slot, snapshot, overwrite) {
     if (!overwrite && (await idb<StoredSlot | undefined>("slots", "readonly", s => s.get(slot)))) throw new SlotTakenError();
@@ -190,9 +192,9 @@ function backend(): Promise<Backend> {
 /** Where saves live: the shared cloud, the project folder on this computer, or this browser. */
 export const saveLocation = async () => (await backend()).kind;
 export const listSaves = async () => (await backend()).list();
-export async function readSave(slot: number): Promise<{ board: BoardState; version: number } | null> {
+export async function readSave(slot: number): Promise<{ board: BoardState; version: number; saved_at?: string | undefined } | null> {
   const row = await (await backend()).read(slot);
-  return row === null ? null : { board: boardSchema.parse(row.snapshot), version: row.version };
+  return row === null ? null : { board: boardSchema.parse(row.snapshot), version: row.version, saved_at: row.saved_at };
 }
 export const writeSave = async (slot: number, snapshot: BoardState, overwrite: boolean, baseVersion: number | null = null) =>
   (await backend()).write(slot, snapshot, overwrite, baseVersion);

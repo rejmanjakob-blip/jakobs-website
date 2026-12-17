@@ -556,3 +556,6 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .jump-back { position: absolute; z-index: 36; left: max(12px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 44px; height: 44px; padding: 4px;
   background: transparent; color: var(--foreground); cursor: pointer; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.6)); touch-action: manipulation; }
 .jump-back svg { width: 100%; height: 100%; }
+
+/* Until the saved board is on screen (board-save-menu sets data-board-ready), hide the blank starting board. */
+html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([data-board-ready]) .board-tabs { visibility: hidden; }
