@@ -10,8 +10,8 @@ import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
 import { MetricEditor, type MetricState } from "@/components/metric-editor";
-import { FloatingBoxes, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
-import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newLedgerBox, type TabPlace } from "@/components/ledger-box";
+import { FloatingBoxes, InsertCalendar, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
+import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newCalendarBox, newLedgerBox, type TabPlace } from "@/components/ledger-box";
 import { DashboardView } from "@/components/dashboard-view";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
@@ -313,6 +313,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
         <InsertProgress onInsert={() => onChange(previous => ({ ...previous, bars: [...(previous.bars ?? []), newProgressBox(inView())] }))} />
         <InsertNote onInsert={() => onChange(previous => ({ ...previous, notes: [...(previous.notes ?? []), newNoteBox(inView())] }))} />
         <InsertLedger onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLedgerBox(inView(), undefined, undefined, typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
+        <InsertCalendar onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newCalendarBox(inView(), typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">

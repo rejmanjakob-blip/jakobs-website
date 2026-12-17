@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import type { BoardState, LedgerBoxState } from "@/lib/board-state";
@@ -8,8 +8,59 @@ type Line = { key: string; value: string };
 export const BoardLinesContext = createContext<Line[]>([]);
 
 export function boardLines(board: BoardState): Line[] {
-  return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => l.rows));
+  return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => l.calendar ? [] : l.rows));
 }
+
+/** Local calendar day as YYYY-MM-DD. */
+export function dayKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** Today and the following days: [{ key: "2026-12-17", label: "Thu Dec 17" }, …]. */
+export function nextDays(from: Date, count = 4) {
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
+    return { key: dayKey(d), label: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "") };
+  });
+}
+
+/** Sets one day's text; days before today and empty days are dropped so the saved rows stay small. */
+export function setCalendarDay(rows: LedgerBoxState["rows"], key: string, value: string, today: string) {
+  const kept = rows.filter(r => r.key >= today && r.key !== key && r.value.trim());
+  const existing = rows.find(r => r.key === key);
+  return value.trim() ? [...kept, { id: existing?.id ?? uid(), key, value }].sort((a, b) => a.key.localeCompare(b.key)) : kept;
+}
+
+export function newCalendarBox(at?: { x: number; y: number }, maxWidth = Infinity): LedgerBoxState {
+  const width = Math.round(Math.min(380, maxWidth));
+  return { id: uid(), label: "Next 4 days", x: (at?.x ?? 300) - width / 2, y: at?.y ?? 260, width, calendar: true, rows: [] };
+}
+
+/** Calendar box: today plus the next three days, each with a line to type plans into. Rolls forward on its own each day. */
+export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange }: {
+  box: LedgerBoxState; n: number;
+  gesture: Record<string, (e: React.PointerEvent<HTMLElement>) => void>;
+  onChange: (c: Partial<LedgerBoxState>) => void;
+}) {
+  const latest = useRef(box); latest.current = box;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(t); }, []);
+  const days = nextDays(now);
+  const today = days[0]!.key;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const k = box.textScale ?? 1;
+  // A T-chart with four lanes and no outer frame: day names across the top, a line under them, lines between the days.
+  // Drag on a day name to move it; the lanes themselves are for typing.
+  return <div role="group" aria-label={`Calendar ${n}`} tabIndex={-1} className="floating-box calendar-box"
+    style={{ left: box.x, top: box.y, width: box.width, fontSize: 10 * k }} {...gesture}>
+    {days.map(day => <div key={day.key} className="calendar-lane" data-today={day.key === today ? "" : undefined}>
+      <span className="calendar-day" title="Drag to move the calendar">{day.label}</span>
+      <textarea className="calendar-plan" aria-label={`Plans for ${day.label}`} value={box.rows.find(r => r.key === day.key)?.value ?? ""}
+        onPointerDown={stop} onChange={e => onChange({ rows: setCalendarDay(latest.current.rows, day.key, e.target.value, today) })} />
+    </div>)}
+    <span className="outer-resize" aria-hidden="true" title="Drag to resize the calendar" />
+  </div>;
+}, (a, b) => a.box === b.box && a.n === b.n && a.gesture === b.gesture);
 
 export type TabPlace = { parent: number; child: number | null };
 /**

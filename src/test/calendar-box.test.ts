@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { boardLines, nextDays, setCalendarDay } from "@/components/ledger-box";
+import type { BoardState } from "@/lib/board-state";
+
+describe("calendar box", () => {
+  it("lists today and the next three days, across a month end", () => {
+    expect(nextDays(new Date(2026, 11, 30)).map(d => d.key)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect(nextDays(new Date(2026, 11, 17))[0]!.label).toBe("Thu Dec 17");
+  });
+  it("keeps one row per day and drops past and empty days", () => {
+    let rows = setCalendarDay([], "2026-12-18", "Gym", "2026-12-17");
+    rows = setCalendarDay(rows, "2026-12-17", "Call bank", "2026-12-17");
+    expect(rows.map(r => [r.key, r.value])).toEqual([["2026-12-17", "Call bank"], ["2026-12-18", "Gym"]]);
+    const id = rows[1]!.id;
+    rows = setCalendarDay(rows, "2026-12-18", "Gym 6pm", "2026-12-18");
+    expect(rows.map(r => [r.key, r.value])).toEqual([["2026-12-18", "Gym 6pm"]]);
+    expect(rows[0]!.id).toBe(id);
+    expect(setCalendarDay(rows, "2026-12-18", "", "2026-12-18")).toEqual([]);
+  });
+  it("keeps calendar rows out of money sums", () => {
+    const page = { ledgers: [{ calendar: true, rows: [{ key: "2026-12-17", value: "$5" }] }, { rows: [{ key: "A1.1", value: "$5" }] }], subTabs: [] };
+    expect(boardLines({ dashboards: [page] } as unknown as BoardState).map(l => l.key)).toEqual(["A1.1"]);
+  });
+});

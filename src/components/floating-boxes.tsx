@@ -6,7 +6,7 @@ import { MetricEditor } from "@/components/metric-editor";
 import { ResetScheduleButton } from "@/components/reset-schedule-button";
 import { findLinks, openLink } from "@/lib/links";
 import type { LedgerBoxState, NoteBoxState, ProgressBoxState } from "@/lib/board-state";
-import { LedgerBox, TitleAlignButton } from "@/components/ledger-box";
+import { CalendarBox, LedgerBox, TitleAlignButton } from "@/components/ledger-box";
 
 const startX = (width: number) => typeof window === "undefined" ? 40 : Math.max(0, (window.innerWidth - width) / 2);
 export function newProgressBox(at?: { x: number; y: number }): ProgressBoxState { return { id: crypto.randomUUID(), label: "Progress", value: 0, x: at ? at.x - 110 : startX(220), y: at?.y ?? 260, width: 220 }; }
@@ -156,8 +156,15 @@ const NoteBox = memo(function NoteBox({ box, n, scale, onChange, onRemove }: { b
 
 const LedgerItem = memo(function LedgerItem({ box, n, scale, onChange, onRemove }: { box: LedgerBoxState; n: number; scale: number; onChange: (c: Partial<LedgerBoxState>) => void; onRemove: () => void }) {
   const gesture = useBoxGesture(box, onChange, onRemove, scale, { w: 120, h: 60 });
-  return <LedgerBox box={box} n={n} gesture={gesture} onChange={onChange} />;
+  return box.calendar ? <CalendarBox box={box} n={n} gesture={gesture} onChange={onChange} /> : <LedgerBox box={box} n={n} gesture={gesture} onChange={onChange} />;
 }, sameBox);
+
+export function InsertCalendar({ onInsert }: { onInsert: () => void }) {
+  return <Button variant="outline" aria-label="Insert calendar" title="Insert calendar (the next 4 days)" onClick={onInsert}
+    className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1">
+    <span className="calendar-symbol" aria-hidden="true"><span /><span /><span /><span /></span>
+  </Button>;
+}
 
 export function InsertLedger({ onInsert }: { onInsert: () => void }) {
   return <Button variant="outline" aria-label="Insert dashboard box" title="Insert dashboard box (lines of codes and amounts)" onClick={onInsert}

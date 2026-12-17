@@ -559,3 +559,12 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 
 /* Until the saved board is on screen (board-save-menu sets data-board-ready), hide the blank starting board. */
 html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([data-board-ready]) .board-tabs { visibility: hidden; }
+/* Calendar: a frameless T-chart, four day lanes with a line under the day names and lines between the lanes. */
+.calendar-box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: transparent; }
+.calendar-lane { display: flex; flex-direction: column; min-width: 0; pointer-events: none; } /* the day names are the grip: clicks fall through to the calendar itself, which moves it */
+.calendar-lane + .calendar-lane { border-left: 1px solid var(--foreground); }
+.calendar-day { padding: 0.2em 0.4em 0.35em; border-bottom: 1px solid var(--foreground); font-weight: 700; letter-spacing: 0.06em; text-align: center; white-space: nowrap; text-transform: uppercase; }
+.calendar-lane[data-today] .calendar-day { text-shadow: var(--glow); }
+.calendar-plan { min-height: 9em; padding: 0.4em; font: inherit; line-height: 1.4; color: var(--foreground); background: transparent; border: none; outline: none; resize: none; cursor: text; touch-action: manipulation; pointer-events: auto; }
+.calendar-symbol { display: grid; grid-template-columns: repeat(4, 1fr); width: 28px; height: 22px; margin: auto; border-top: 1px solid var(--foreground); }
+.calendar-symbol span + span { border-left: 1px solid var(--foreground); }
