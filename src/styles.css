@@ -556,10 +556,3 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 .jump-back { position: absolute; z-index: 36; left: max(12px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 44px; height: 44px; padding: 4px;
   background: transparent; color: var(--foreground); cursor: pointer; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.6)); touch-action: manipulation; }
 .jump-back svg { width: 100%; height: 100%; }
-
-/* View mode (glow-board useViewMode): board content is locked. It ignores the pointer, so presses pan the
-   page and no hover effects run; only navigation-style controls stay usable. Moving things keep moving. */
-html.view-mode .board-fixed *, html.view-mode [aria-label="Home frame"] *, html.view-mode .pinned-progress * { pointer-events: none !important; }
-html.view-mode .pinned-inserts { display: none !important; }
-html.view-mode :is(.ledger-jump, .note-link, .domain-ring) { pointer-events: auto !important; }
-html.view-mode .board-fixed :is(input, textarea, [contenteditable]) { caret-color: transparent; user-select: none; -webkit-user-select: none; }
