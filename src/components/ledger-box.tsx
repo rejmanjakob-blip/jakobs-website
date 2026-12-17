@@ -8,7 +8,12 @@ type Line = { key: string; value: string };
 export const BoardLinesContext = createContext<Line[]>([]);
 
 export function boardLines(board: BoardState): Line[] {
-  return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => l.calendar ? [] : l.rows));
+  return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => isCalendar(l) ? [] : l.rows));
+}
+
+/** A calendar box, also one saved before the calendar flag was kept (all its lines are dates). */
+export function isCalendar(box: Pick<LedgerBoxState, "calendar" | "rows">) {
+  return box.calendar ?? (box.rows.length > 0 && box.rows.every(r => /^\d{4}-\d{2}-\d{2}$/.test(r.key)));
 }
 
 /** Local calendar day as YYYY-MM-DD. */
@@ -56,7 +61,7 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
     {days.map(day => <div key={day.key} className="calendar-lane" data-today={day.key === today ? "" : undefined}>
       <span className="calendar-day" title="Drag to move the calendar">{day.label}</span>
       <textarea className="calendar-plan" aria-label={`Plans for ${day.label}`} value={box.rows.find(r => r.key === day.key)?.value ?? ""}
-        onPointerDown={stop} onChange={e => onChange({ rows: setCalendarDay(latest.current.rows, day.key, e.target.value, today) })} />
+        onPointerDown={stop} onChange={e => onChange({ calendar: true, rows: setCalendarDay(latest.current.rows, day.key, e.target.value, today) })} />
     </div>)}
     <span className="outer-resize" aria-hidden="true" title="Drag to resize the calendar" />
   </div>;

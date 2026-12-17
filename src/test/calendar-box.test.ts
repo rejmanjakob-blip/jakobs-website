@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardLines, nextDays, setCalendarDay } from "@/components/ledger-box";
+import { boardLines, isCalendar, nextDays, setCalendarDay } from "@/components/ledger-box";
 import type { BoardState } from "@/lib/board-state";
 
 describe("calendar box", () => {
@@ -20,5 +20,14 @@ describe("calendar box", () => {
   it("keeps calendar rows out of money sums", () => {
     const page = { ledgers: [{ calendar: true, rows: [{ key: "2026-12-17", value: "$5" }] }, { rows: [{ key: "A1.1", value: "$5" }] }], subTabs: [] };
     expect(boardLines({ dashboards: [page] } as unknown as BoardState).map(l => l.key)).toEqual(["A1.1"]);
+  });
+});
+
+describe("isCalendar", () => {
+  it("knows a calendar saved without its flag by its date lines", () => {
+    expect(isCalendar({ rows: [{ id: "1", key: "2026-12-18", value: "Gym" }] })).toBe(true);
+    expect(isCalendar({ rows: [{ id: "1", key: "A1.1", value: "$5" }] })).toBe(false);
+    expect(isCalendar({ rows: [] })).toBe(false);
+    expect(isCalendar({ calendar: true, rows: [] })).toBe(true);
   });
 });
