@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ViewState } from "@/lib/board-state";
@@ -6,9 +7,44 @@ import type { ViewState } from "@/lib/board-state";
 const clampZoom = (z: number) => Math.max(0.25, Math.min(3, z));
 const INTERACTIVE = "button, input, textarea, a, .background-photo, .bar-graph, .floating-box, .glow-box, [contenteditable]";
 
-/** Pans and zooms an entire dashboard page; everything inside moves together. */
-export function DashboardView({ view, onChange, children, overlay, controls }: { view: ViewState; onChange: (view: ViewState) => void; children: ReactNode; overlay?: ReactNode; controls?: ReactNode }) {
+type Point = { x: number; y: number };
+/** The view that puts a page point in the middle of the stage (the area under the top bar). */
+export const centeredView = (anchor: Point, zoom: number, stage: { w: number; h: number }, nav: number): ViewState =>
+  ({ zoom, x: stage.w / 2 - anchor.x * zoom, y: (stage.h - nav) / 2 - anchor.y * zoom });
+
+/**
+ * Pans and zooms an entire dashboard page; everything inside moves together.
+ * With an anchor (the big spinning circle) the page opens with that point centre stage, and the zoom buttons
+ * grow and shrink around it. Opening only changes what is shown; the view is saved once the user moves the page.
+ */
+export function DashboardView({ view: saved, onChange: save, anchor = null, onShow, children, overlay, controls }: { view: ViewState; onChange: (view: ViewState) => void; anchor?: Point | null; onShow?: (view: ViewState) => void; children: ReactNode; overlay?: ReactNode; controls?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [stage, setStage] = useState({ w: 0, h: 0 }); // 0 while this tab is closed
+  const [arrival, setArrival] = useState<ViewState | null>(null);
+  const moved = useRef(false); // the user has moved the page since opening it
+  const view = arrival ?? saved;
+  const onChange = (next: ViewState) => { moved.current = true; setArrival(null); save(next); };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = 0;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth, h = el.clientHeight;
+      // A phone keyboard only changes the height: the box being typed in must not jump.
+      if (w === width && document.activeElement?.matches("input, textarea, [contenteditable='true']")) return;
+      width = w;
+      if (!w) { moved.current = false; setArrival(null); }
+      flushSync(() => setStage({ w, h })); // centred before the opened tab is first painted
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Centred on opening, on a window resize, and once the circle is found, but not while its picture is dragged.
+  const hasAnchor = anchor !== null;
+  useLayoutEffect(() => {
+    if (anchor && stage.w && !moved.current) setArrival(centeredView(anchor, saved.zoom, stage, navOffset()));
+  }, [hasAnchor, stage, saved.zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { onShow?.(view); });
   const latest = useRef({ view, onChange }); latest.current = { view, onChange };
   const drag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
   // Touch pinch: every finger on the page is tracked (also over boxes); two fingers zoom around their midpoint.
@@ -62,7 +98,13 @@ export function DashboardView({ view, onChange, children, overlay, controls }: {
       window.removeEventListener("blur", reset); document.removeEventListener("visibilitychange", reset);
     };
   }, []);
-  const center = (z: number) => { const r = ref.current?.getBoundingClientRect(); zoomAt(z, (r?.width ?? 0) / 2, (r?.height ?? 0) / 2); };
+  const center = (z: number) => {
+    const w = ref.current?.clientWidth ?? 0, h = ref.current?.clientHeight ?? 0;
+    const at = anchor && { x: view.x + anchor.x * view.zoom, y: view.y + anchor.y * view.zoom + navOffset() };
+    if (at && at.x > 0 && at.x < w && at.y > 0 && at.y < h) zoomAt(z, at.x, at.y); // the circle stays put
+    else zoomAt(z, w / 2, h / 2);
+  };
+  const reset = () => onChange(anchor ? centeredView(anchor, 1, { w: ref.current?.clientWidth ?? 0, h: ref.current?.clientHeight ?? 0 }, navOffset()) : { zoom: 1, x: 0, y: 0 });
   return <div ref={ref} data-tab-background aria-label="Dashboard page" className="relative isolate flex-1 overflow-hidden touch-none"
     onPointerDownCapture={e => { if (e.pointerType !== "touch") return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.current.size === 2) startPinch(); }}
     onPointerMoveCapture={e => { if (!fingers.current.has(e.pointerId)) return; fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch.current) { e.preventDefault(); movePinch(); } }}
@@ -87,7 +129,7 @@ export function DashboardView({ view, onChange, children, overlay, controls }: {
       <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Zoom out" disabled={view.zoom <= 0.25} onClick={() => center(view.zoom - 0.1)}><Minus /></Button>
       <output aria-label="Zoom level" className="w-10 text-center text-xs">{Math.round(view.zoom * 100)}%</output>
       <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Zoom in" disabled={view.zoom >= 3} onClick={() => center(view.zoom + 0.1)}><Plus /></Button>
-      <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Reset zoom" onClick={() => onChange({ zoom: 1, x: 0, y: 0 })}><RotateCcw /></Button>
+      <Button variant="outline" size="icon" className="glow-button h-7 w-7" aria-label="Reset zoom" onClick={reset}><RotateCcw /></Button>
     </div>
   </div>;
 }

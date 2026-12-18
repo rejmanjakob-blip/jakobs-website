@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { CircleHelp, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
-import { BackgroundPhotos, PhotoOptions, InsertVideo, useBackgroundPhotos } from "@/components/background-photos";
+import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroundPhotos, useBiggestCircle } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
 import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
@@ -289,10 +289,13 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
   const current = state ?? EMPTY_DASHBOARD;
   const zoom = current?.view?.zoom ?? 1;
   const view = current?.view ?? { zoom: 1, x: 0, y: 0 };
+  const shown = useRef(view); // what is on screen: a tab with a spinning circle opens centred on it, unsaved
   // Board position at roughly the middle of what's on screen, so inserted things appear in view.
-  const inView = () => typeof window === "undefined" ? { x: 300, y: 260 } : { x: (window.innerWidth * 0.45 - view.x) / view.zoom, y: (window.innerHeight * 0.3 - view.y) / view.zoom };
+  const inView = () => typeof window === "undefined" ? { x: 300, y: 260 } : { x: (window.innerWidth * 0.45 - shown.current.x) / shown.current.zoom, y: (window.innerHeight * 0.3 - shown.current.y) / shown.current.zoom };
   const photos = useBackgroundPhotos({ photos: current?.photos ?? [], onChange: photos => onChange(previous => ({ ...previous, photos })), place: inView });
-  if (!current) return null;
+  const biggest = useBiggestCircle(photos.photos, child === null && SPINNING_TABS.has(current.title.trim().toLowerCase()));
+  const anchorPhoto = biggest && photos.photos.find(photo => photo.id === biggest.id);
+  const anchor = biggest && anchorPhoto ? circleCenter(anchorPhoto, biggest.circle) : null;
   const { title, items } = current;
   const onTitleChange = (title: string) => onChange(previous => ({ ...previous, title }));
   const setItems = (update: (items: Item[]) => Item[]) => onChange(previous => ({ ...previous, items: update(previous.items) }));
@@ -300,7 +303,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
     setItems((s) => s.map((it, j) => (j === i ? { ...it, ...p } : it)));
 
   return (
-    <DashboardView view={view} onChange={view => onChange(previous => ({ ...previous, view }))} overlay={<>
+    <DashboardView view={view} anchor={anchor} onShow={view => { shown.current = view; }} onChange={view => onChange(previous => ({ ...previous, view }))} overlay={<>
       <section className="pinned-progress glow-box space-y-1.5 p-2" aria-label="Main progress">
         {items.map((it, i) => (
           <MetricEditor key={i} metric={it} label={`Progress ${i + 1}`} onChange={change => update(i, change)} />
@@ -318,7 +321,7 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
-      <BackgroundPhotos editor={photos} scale={zoom} spin={child === null && SPINNING_TABS.has(title.trim().toLowerCase())} />
+      <BackgroundPhotos editor={photos} scale={zoom} biggest={biggest} />
       <header className="pointer-events-none relative z-10 flex flex-nowrap items-start justify-between gap-2">
         <div className="pointer-events-auto flex min-w-0 flex-nowrap items-center gap-2">
           {parentTitle !== undefined && <>
@@ -412,7 +415,7 @@ const HELP: [string, string][] = [
   ["Sub tabs", "Click an open tab to see its sub tabs and + sub tab. Drag them up or down to reorder; hold one for 3 seconds to delete it."],
   ["Add things", "The square buttons on the right of a dashboard add pictures, videos, a bar graph, a progress bar or a note."],
   ["Move & resize", "Drag boxes (by their edge or title) and pictures to move them. Drag a box corner to resize the box. Hover the inner area and drag its small corner tick to make the title and text inside bigger or smaller (double-click the tick to reset). Click a title to edit it. Drag the empty background to pan and scroll to zoom (home has + and − buttons)."],
-  ["Pictures", "Click a picture for rotate, flip and cut options. On the Rig and Money tabs, the rings in every picture turn on their own, each ring at its own speed and direction. ◫ splits a picture into one small picture per circle (the picture stays behind). Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
+  ["Pictures", "Click a picture for rotate, flip and cut options. On the Rig and Money tabs, the rings in every picture turn on their own, each ring at its own speed and direction. Those tabs open with their biggest circle in the center, and the zoom buttons zoom around it. ◫ splits a picture into one small picture per circle (the picture stays behind). Tap it 3 times quickly to delete it. Hold a video to fold it into a title."],
   ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
   ["Dashboard boxes", "The last insert button adds a dashboard box: a title plus lines with their own code (A1.1) and amount ($150/m) fields. Tap the dot on a line to highlight it, + line adds one, × removes one; amounts are totalled at the bottom."],
   ["Titles", "Hover a note or dashboard box and press the small lines button on its top-left corner to center its title (press again to align left)."],

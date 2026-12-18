@@ -125,9 +125,8 @@ type Editor = ReturnType<typeof useBackgroundPhotos>;
 export const MediaHiddenContext = createContext(false);
 
 /** A locked still picture is part of the background: no selecting, moving or resizing, and taps pass through to the page. */
-export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1, spin = false }: { editor: Editor; centered?: boolean; scale?: number; spin?: boolean }) {
+export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1, biggest = null }: { editor: Editor; centered?: boolean; scale?: number; biggest?: BiggestCircle | null }) {
   const hidden = useContext(MediaHiddenContext);
-  const biggest = useBiggestCircle(lockable.photos, spin && !hidden);
   const rawEditor = lockable.photos.some(p => p.id === lockable.selected && p.locked && !p.video) ? { ...lockable, selected: null } : lockable;
   const editor = hidden ? { ...rawEditor, photos: rawEditor.photos.filter(p => p.video).map(p => p.collapsed ? p : { ...p, collapsed: true, titleX: p.titleX ?? p.x, titleY: p.titleY ?? p.y }), selected: null } : rawEditor;
   const gesture = useRef<{ id: string; corner: { x: number; y: number } | null; side?: { x: number; y: number }; x: number; y: number; photo: Photo; moved: boolean; group?: Photo[] | undefined } | null>(null);
@@ -252,8 +251,18 @@ export function BackgroundPhotos({ editor: lockable, centered = false, scale = 1
  * direction (seeded by picture id, circle and layer, so it is the same on every visit). Nothing is saved.
  */
 type RingCircle = Awaited<ReturnType<typeof findAllRings>>[number];
+export type BiggestCircle = { id: string; index: number; circle: RingCircle };
+/** Where a picture's circle has its centre on the page, with the picture's crop, flip and rotation applied. */
+export function circleCenter(photo: Photo, circle: { cx: number; cy: number }) {
+  const c = photo.crop ?? NO_CROP, w = photo.width, h = photo.width / photo.ratio;
+  const dx = ((circle.cx - c.left) / (1 - c.left - c.right) - 0.5) * w * (photo.flipped ? -1 : 1);
+  const dy = ((circle.cy - c.top) / (1 - c.top - c.bottom) - 0.5) * h;
+  const a = photo.rotation * Math.PI / 180;
+  return { x: photo.x + w / 2 + dx * Math.cos(a) - dy * Math.sin(a), y: photo.y + h / 2 + dx * Math.sin(a) + dy * Math.cos(a) };
+}
 /** The one biggest circle on the screen (largest drawn radius, inside its picture's crop), found from every still picture. */
-function useBiggestCircle(photos: Photo[], on: boolean): { id: string; index: number; circle: RingCircle } | null {
+export function useBiggestCircle(photos: Photo[], enabled: boolean): BiggestCircle | null {
+  const hidden = useContext(MediaHiddenContext), on = enabled && !hidden;
   const [found, setFound] = useState<Record<string, RingCircle[]>>({});
   const sources = on ? [...new Set(photos.filter(p => !p.video).map(p => p.src))] : [];
   const key = sources.map(s => s.length + s.slice(-24)).join("|");
