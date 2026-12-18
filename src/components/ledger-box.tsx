@@ -21,11 +21,12 @@ export function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** Today and the following days: [{ key: "2026-12-17", label: "Thu Dec 17" }, …]. */
+/** Today and the following days: [{ key: "2026-12-17", label: "Thu Dec 17", number: 17, rest: "Thu Dec 2026" }, …]. */
 export function nextDays(from: Date, count = 4) {
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
-    return { key: dayKey(d), label: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).replace(",", "") };
+    const name = `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.toLocaleDateString("en-US", { month: "short" })}`;
+    return { key: dayKey(d), label: `${name} ${d.getDate()}`, number: d.getDate(), rest: `${name} ${d.getFullYear()}` };
   });
 }
 
@@ -49,7 +50,13 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
 }) {
   const latest = useRef(box); latest.current = box;
   const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(t); }, []);
+  // Checked every minute, and at once on coming back to the page (timers stall while the device sleeps).
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const t = setInterval(tick, 60_000);
+    document.addEventListener("visibilitychange", tick); window.addEventListener("focus", tick);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
+  }, []);
   const days = nextDays(now);
   const today = days[0]!.key;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -59,7 +66,7 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
   return <div role="group" aria-label={`Calendar ${n}`} tabIndex={-1} className="floating-box calendar-box"
     style={{ left: box.x, top: box.y, width: box.width, fontSize: 10 * k }} {...gesture}>
     {days.map(day => <div key={day.key} className="calendar-lane" data-today={day.key === today ? "" : undefined}>
-      <span className="calendar-day" title="Drag to move the calendar">{day.label}</span>
+      <span className="calendar-day" title="Drag to move the calendar"><b className="calendar-number">{day.number}</b>{day.rest}</span>
       <textarea className="calendar-plan" aria-label={`Plans for ${day.label}`} value={box.rows.find(r => r.key === day.key)?.value ?? ""}
         onPointerDown={stop} onChange={e => onChange({ calendar: true, rows: setCalendarDay(latest.current.rows, day.key, e.target.value, today) })} />
     </div>)}

@@ -5,7 +5,8 @@ import type { BoardState } from "@/lib/board-state";
 describe("calendar box", () => {
   it("lists today and the next three days, across a month end", () => {
     expect(nextDays(new Date(2026, 11, 30)).map(d => d.key)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
-    expect(nextDays(new Date(2026, 11, 17))[0]!.label).toBe("Thu Dec 17");
+    expect(nextDays(new Date(2026, 11, 17))[0]).toMatchObject({ label: "Thu Dec 17", number: 17, rest: "Thu Dec 2026" });
+    expect(nextDays(new Date(2026, 11, 31))[1]).toMatchObject({ number: 1, rest: "Fri Jan 2027" });
   });
   it("keeps one row per day and drops past and empty days", () => {
     let rows = setCalendarDay([], "2026-12-18", "Gym", "2026-12-17");
