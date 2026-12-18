@@ -1,4 +1,4 @@
-# Glow Progress Board
+# Vas Hermeticum
 
 Personal progress dashboards with progress bars, notes, graphs, pictures and videos.
 

@@ -1,6 +1,6 @@
 # Project notes for coding agents
 
-Glow Progress Board: TanStack Start + React. Dev server `bun run dev` (port 8080), tests `bun run test`. If `bun run` fails on this PC, use `node node_modules/vite/bin/vite.js dev` and `node node_modules/vitest/vitest.mjs run`. History lives in git log; this file is the current state.
+Vas Hermeticum: TanStack Start + React. Dev server `bun run dev` (port 8080), tests `bun run test`. If `bun run` fails on this PC, use `node node_modules/vite/bin/vite.js dev` and `node node_modules/vitest/vitest.mjs run`. History lives in git log; this file is the current state.
 
 ## Saves (never lose data)
 

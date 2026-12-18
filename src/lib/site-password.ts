@@ -41,7 +41,7 @@ function loginPage(status: number, wrong: boolean, next: string) {
   const html = `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><title>Glow Progress Board</title>
+<meta name="robots" content="noindex, nofollow"><title>Vas Hermeticum</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   :root { color-scheme: dark; }
@@ -60,7 +60,7 @@ function loginPage(status: number, wrong: boolean, next: string) {
 </style></head>
 <body>
 <form method="post" action="${LOGIN_PATH}">
-  <h1>Glow Progress Board</h1>
+  <h1>Vas Hermeticum</h1>
   <label for="password">Password</label>
   <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
   <input type="hidden" name="next" value="${escapeHtml(safeNext(next))}">

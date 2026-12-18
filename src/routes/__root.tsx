@@ -77,9 +77,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // Private board: ask search engines and crawlers not to index or follow anything.
       { name: "robots", content: "noindex, nofollow, noarchive" },
       { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
-      { title: "Glow Progress Board" },
+      { title: "Vas Hermeticum" },
       { name: "description", content: "Personal progress dashboards with notes and background photos." },
-      { property: "og:title", content: "Glow Progress Board" },
+      { property: "og:title", content: "Vas Hermeticum" },
       { property: "og:description", content: "Personal progress dashboards with notes and background photos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

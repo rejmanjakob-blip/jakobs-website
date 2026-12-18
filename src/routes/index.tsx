@@ -4,9 +4,9 @@ import { GlowBoard } from "@/components/glow-board";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Glow Progress Board" },
+      { title: "Vas Hermeticum" },
       { name: "description", content: "Track goals with progress bars, notes and background pictures." },
-      { property: "og:title", content: "Glow Progress Board" },
+      { property: "og:title", content: "Vas Hermeticum" },
       { property: "og:description", content: "Track goals with progress bars, notes and background pictures." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
