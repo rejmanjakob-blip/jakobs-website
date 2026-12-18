@@ -15,7 +15,7 @@ export const progressBoxSchema = z.object({ id: z.string(), label: z.string(), v
 export const noteBoxSchema = z.object({ id: z.string(), label: z.string(), text: z.string(), x: z.number(), y: z.number(), width: z.number(), height: z.number(), textScale, reset: resetSchema.optional(), centered: z.boolean().optional() });
 /** Dashboard box: titled lines of a code (e.g. A1.1) and an amount (e.g. $150.00/m), each line optionally highlighted. */
 const ledgerRowSchema = z.object({ id: z.string(), key: z.string(), value: z.string(), highlight: z.boolean().optional() });
-export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), total: z.boolean().optional(), calendar: z.boolean().optional(), rows: z.array(ledgerRowSchema).max(60) }); // total: false hides the sum; calendar: rows are days (key = YYYY-MM-DD)
+export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), total: z.boolean().optional(), calendar: z.boolean().optional(), days: z.number().int().min(1).max(31).optional(), rows: z.array(ledgerRowSchema).max(60) }); // total: false hides the sum; calendar: rows are days (key = YYYY-MM-DD), days: how many it shows (4 when unset)
 export type LedgerBoxState = z.infer<typeof ledgerBoxSchema>;
 export type ProgressBoxState = z.infer<typeof progressBoxSchema>;
 export type NoteBoxState = z.infer<typeof noteBoxSchema>;

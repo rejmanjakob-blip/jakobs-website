@@ -22,7 +22,7 @@ export function dayKey(date: Date) {
 }
 
 /** Today and the following days: [{ key: "2026-12-17", label: "Thu Dec 17", number: 17, rest: "Thu Dec 2026" }, …]. */
-export function nextDays(from: Date, count = 8) {
+export function nextDays(from: Date, count = 4) {
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
     const name = `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.toLocaleDateString("en-US", { month: "short" })}`;
@@ -37,12 +37,27 @@ export function setCalendarDay(rows: LedgerBoxState["rows"], key: string, value:
   return value.trim() ? [...kept, { id: existing?.id ?? uid(), key, value }].sort((a, b) => a.key.localeCompare(b.key)) : kept;
 }
 
+/** Text size and height of a calendar at text scale 1, in board pixels. */
+const CALENDAR_FONT = 10, CALENDAR_HEIGHT = 170;
+
 export function newCalendarBox(at?: { x: number; y: number }, maxWidth = Infinity): LedgerBoxState {
   const width = Math.round(Math.min(380, maxWidth));
-  return { id: uid(), label: "Next 8 days", x: (at?.x ?? 300) - width / 2, y: at?.y ?? 260, width, calendar: true, rows: [] };
+  return { id: uid(), label: "Next 4 days", x: (at?.x ?? 300) - width / 2, y: at?.y ?? 260, width, calendar: true, rows: [] };
 }
 
-/** Calendar box: today plus the next seven days in two rows of four, each with a line to type plans into. Rolls forward on its own each day. */
+/** An 8-day calendar. With a 4-day one on the page it goes below it: same lane width, right edges in line, and a gap as tall as each calendar. */
+export function newLongCalendarBox(ledgers: LedgerBoxState[], at?: { x: number; y: number }, maxWidth = Infinity): LedgerBoxState {
+  const long = { label: "Next 8 days", days: 8 };
+  const short = ledgers.find(l => isCalendar(l) && (l.days ?? 4) === 4);
+  if (!short) {
+    const width = Math.round(Math.min(760, maxWidth));
+    return { ...newCalendarBox(at), ...long, x: (at?.x ?? 400) - width / 2, width };
+  }
+  const k = short.textScale ?? 1;
+  return { ...newCalendarBox(), ...long, x: short.x - short.width, y: short.y + 2 * CALENDAR_HEIGHT * k, width: short.width * 2, textScale: short.textScale };
+}
+
+/** Calendar box: today plus the following days (4 in all, or box.days), each with a line to type plans into. Rolls forward on its own each day. */
 export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange }: {
   box: LedgerBoxState; n: number;
   gesture: Record<string, (e: React.PointerEvent<HTMLElement>) => void>;
@@ -57,14 +72,14 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
     document.addEventListener("visibilitychange", tick); window.addEventListener("focus", tick);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
   }, []);
-  const days = nextDays(now);
+  const days = nextDays(now, box.days);
   const today = days[0]!.key;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
-  // Two stacked T-charts of four lanes with no outer frame: day names across the top, a line under them, lines between the days.
+  // A T-chart with one lane per day and no outer frame: day names across the top, a line under them, lines between the days.
   // Drag on a day name to move it; the lanes themselves are for typing.
   return <div role="group" aria-label={`Calendar ${n}`} tabIndex={-1} className="floating-box calendar-box"
-    style={{ left: box.x, top: box.y, width: box.width, fontSize: 10 * k }} {...gesture}>
+    style={{ left: box.x, top: box.y, width: box.width, fontSize: CALENDAR_FONT * k, height: CALENDAR_HEIGHT * k, gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }} {...gesture}>
     {days.map(day => <div key={day.key} className="calendar-lane" data-today={day.key === today ? "" : undefined}>
       <span className="calendar-day" title="Drag to move the calendar"><b className="calendar-number">{day.number}</b>{day.rest}</span>
       <textarea className="calendar-plan" aria-label={`Plans for ${day.label}`} value={box.rows.find(r => r.key === day.key)?.value ?? ""}

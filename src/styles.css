@@ -559,17 +559,17 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 
 /* Until the saved board is on screen (board-save-menu sets data-board-ready), hide the blank starting board. */
 html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([data-board-ready]) .board-tabs { visibility: hidden; }
-/* Calendar: two stacked frameless T-charts, four day lanes each, with a line under the day names and lines between the lanes. */
-.calendar-box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+/* Calendar: a frameless T-chart, one lane per day (4 or 8), with a line under the day names and lines between the lanes. */
+.calendar-box { display: grid;
   /* Tiny L at each corner, as thick as the lane lines: four short flat strokes, then four upright ones. */
   background: linear-gradient(var(--foreground) 0 0) left top / 10px 1px, linear-gradient(var(--foreground) 0 0) right top / 10px 1px, linear-gradient(var(--foreground) 0 0) left bottom / 10px 1px, linear-gradient(var(--foreground) 0 0) right bottom / 10px 1px,
     linear-gradient(var(--foreground) 0 0) left top / 1px 10px, linear-gradient(var(--foreground) 0 0) right top / 1px 10px, linear-gradient(var(--foreground) 0 0) left bottom / 1px 10px, linear-gradient(var(--foreground) 0 0) right bottom / 1px 10px;
   background-repeat: no-repeat; }
 .calendar-lane { display: flex; flex-direction: column; min-width: 0; pointer-events: none; } /* the day names are the grip: clicks fall through to the calendar itself, which moves it */
-.calendar-lane:not(:nth-child(4n + 1)) { border-left: 1px solid var(--foreground); }
+.calendar-lane + .calendar-lane { border-left: 1px solid var(--foreground); }
 .calendar-day { padding: 0.2em 0.4em 0.35em; border-bottom: 1px solid var(--foreground); font-weight: 700; letter-spacing: 0.06em; text-align: center; white-space: nowrap; text-transform: uppercase; }
 .calendar-number { display: block; font-size: 1.8em; font-weight: 900; line-height: 1.1; letter-spacing: 0; }
 .calendar-lane[data-today] .calendar-day { text-shadow: var(--glow); }
-.calendar-plan { min-height: 13em; padding: 0.4em; font: inherit; line-height: 1.4; color: var(--foreground); background: transparent; border: none; outline: none; resize: none; cursor: text; touch-action: manipulation; pointer-events: auto; }
-.calendar-symbol { display: grid; grid-template-columns: repeat(4, 1fr); width: 28px; height: 22px; margin: auto; border-top: 1px solid var(--foreground); }
+.calendar-plan { flex: 1; min-height: 0; padding: 0.4em; font: inherit; line-height: 1.4; color: var(--foreground); background: transparent; border: none; outline: none; resize: none; cursor: text; touch-action: manipulation; pointer-events: auto; }
+.calendar-symbol { display: grid; width: 28px; height: 22px; margin: auto; border-top: 1px solid var(--foreground); }
 .calendar-symbol span + span { border-left: 1px solid var(--foreground); }

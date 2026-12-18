@@ -159,10 +159,10 @@ const LedgerItem = memo(function LedgerItem({ box, n, scale, onChange, onRemove 
   return isCalendar(box) ? <CalendarBox box={box} n={n} gesture={gesture} onChange={onChange} /> : <LedgerBox box={box} n={n} gesture={gesture} onChange={onChange} />;
 }, sameBox);
 
-export function InsertCalendar({ onInsert }: { onInsert: () => void }) {
-  return <Button variant="outline" aria-label="Insert calendar" title="Insert calendar (the next 8 days)" onClick={onInsert}
+export function InsertCalendar({ days, onInsert }: { days: 4 | 8; onInsert: () => void }) {
+  return <Button variant="outline" aria-label={`Insert ${days}-day calendar`} title={`Insert calendar (the next ${days} days)`} onClick={onInsert}
     className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1">
-    <span className="calendar-symbol" aria-hidden="true"><span /><span /><span /><span /></span>
+    <span className="calendar-symbol" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${days}, 1fr)` }}>{Array.from({ length: days }, (_, i) => <span key={i} />)}</span>
   </Button>;
 }
 
