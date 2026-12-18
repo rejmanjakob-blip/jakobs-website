@@ -559,14 +559,14 @@ html.tab-reordering [data-tab-background] { touch-action: none; pointer-events: 
 
 /* Until the saved board is on screen (board-save-menu sets data-board-ready), hide the blank starting board. */
 html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([data-board-ready]) .board-tabs { visibility: hidden; }
-/* Calendar: a frameless T-chart, four day lanes with a line under the day names and lines between the lanes. */
+/* Calendar: two stacked frameless T-charts, four day lanes each, with a line under the day names and lines between the lanes. */
 .calendar-box { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   /* Tiny L at each corner, as thick as the lane lines: four short flat strokes, then four upright ones. */
   background: linear-gradient(var(--foreground) 0 0) left top / 10px 1px, linear-gradient(var(--foreground) 0 0) right top / 10px 1px, linear-gradient(var(--foreground) 0 0) left bottom / 10px 1px, linear-gradient(var(--foreground) 0 0) right bottom / 10px 1px,
     linear-gradient(var(--foreground) 0 0) left top / 1px 10px, linear-gradient(var(--foreground) 0 0) right top / 1px 10px, linear-gradient(var(--foreground) 0 0) left bottom / 1px 10px, linear-gradient(var(--foreground) 0 0) right bottom / 1px 10px;
   background-repeat: no-repeat; }
 .calendar-lane { display: flex; flex-direction: column; min-width: 0; pointer-events: none; } /* the day names are the grip: clicks fall through to the calendar itself, which moves it */
-.calendar-lane + .calendar-lane { border-left: 1px solid var(--foreground); }
+.calendar-lane:not(:nth-child(4n + 1)) { border-left: 1px solid var(--foreground); }
 .calendar-day { padding: 0.2em 0.4em 0.35em; border-bottom: 1px solid var(--foreground); font-weight: 700; letter-spacing: 0.06em; text-align: center; white-space: nowrap; text-transform: uppercase; }
 .calendar-number { display: block; font-size: 1.8em; font-weight: 900; line-height: 1.1; letter-spacing: 0; }
 .calendar-lane[data-today] .calendar-day { text-shadow: var(--glow); }

@@ -3,8 +3,8 @@ import { boardLines, isCalendar, nextDays, setCalendarDay } from "@/components/l
 import type { BoardState } from "@/lib/board-state";
 
 describe("calendar box", () => {
-  it("lists today and the next three days, across a month end", () => {
-    expect(nextDays(new Date(2026, 11, 30)).map(d => d.key)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+  it("lists today and the next seven days, across a month end", () => {
+    expect(nextDays(new Date(2026, 11, 30)).map(d => d.key)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06"]);
     expect(nextDays(new Date(2026, 11, 17))[0]).toMatchObject({ label: "Thu Dec 17", number: 17, rest: "Thu Dec 2026" });
     expect(nextDays(new Date(2026, 11, 31))[1]).toMatchObject({ number: 1, rest: "Fri Jan 2027" });
   });

@@ -22,7 +22,7 @@ export function dayKey(date: Date) {
 }
 
 /** Today and the following days: [{ key: "2026-12-17", label: "Thu Dec 17", number: 17, rest: "Thu Dec 2026" }, …]. */
-export function nextDays(from: Date, count = 4) {
+export function nextDays(from: Date, count = 8) {
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
     const name = `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.toLocaleDateString("en-US", { month: "short" })}`;
@@ -39,10 +39,10 @@ export function setCalendarDay(rows: LedgerBoxState["rows"], key: string, value:
 
 export function newCalendarBox(at?: { x: number; y: number }, maxWidth = Infinity): LedgerBoxState {
   const width = Math.round(Math.min(380, maxWidth));
-  return { id: uid(), label: "Next 4 days", x: (at?.x ?? 300) - width / 2, y: at?.y ?? 260, width, calendar: true, rows: [] };
+  return { id: uid(), label: "Next 8 days", x: (at?.x ?? 300) - width / 2, y: at?.y ?? 260, width, calendar: true, rows: [] };
 }
 
-/** Calendar box: today plus the next three days, each with a line to type plans into. Rolls forward on its own each day. */
+/** Calendar box: today plus the next seven days in two rows of four, each with a line to type plans into. Rolls forward on its own each day. */
 export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange }: {
   box: LedgerBoxState; n: number;
   gesture: Record<string, (e: React.PointerEvent<HTMLElement>) => void>;
@@ -61,7 +61,7 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
   const today = days[0]!.key;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
-  // A T-chart with four lanes and no outer frame: day names across the top, a line under them, lines between the days.
+  // Two stacked T-charts of four lanes with no outer frame: day names across the top, a line under them, lines between the days.
   // Drag on a day name to move it; the lanes themselves are for typing.
   return <div role="group" aria-label={`Calendar ${n}`} tabIndex={-1} className="floating-box calendar-box"
     style={{ left: box.x, top: box.y, width: box.width, fontSize: 10 * k }} {...gesture}>

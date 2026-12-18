@@ -160,7 +160,7 @@ const LedgerItem = memo(function LedgerItem({ box, n, scale, onChange, onRemove 
 }, sameBox);
 
 export function InsertCalendar({ onInsert }: { onInsert: () => void }) {
-  return <Button variant="outline" aria-label="Insert calendar" title="Insert calendar (the next 4 days)" onClick={onInsert}
+  return <Button variant="outline" aria-label="Insert calendar" title="Insert calendar (the next 8 days)" onClick={onInsert}
     className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1">
     <span className="calendar-symbol" aria-hidden="true"><span /><span /><span /><span /></span>
   </Button>;
