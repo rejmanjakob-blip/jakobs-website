@@ -54,7 +54,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
   });
   const load = (slot: number) => void run(async () => {
     // Store what's on screen first, so switching slots never loses the latest edits.
-    await persistence.saveNow(snapshot);
+    await persistence.saveNow();
     await persistence.flush();
     const restored = await readSave(slot);
     if (!restored) throw new Error(`Slot ${slot} is empty.`);

@@ -15,7 +15,7 @@ export const progressBoxSchema = z.object({ id: z.string(), label: z.string(), v
 export const noteBoxSchema = z.object({ id: z.string(), label: z.string(), text: z.string(), x: z.number(), y: z.number(), width: z.number(), height: z.number(), textScale, reset: resetSchema.optional(), centered: z.boolean().optional() });
 /** Dashboard box: titled lines of a code (e.g. A1.1) and an amount (e.g. $150.00/m), each line optionally highlighted. */
 const ledgerRowSchema = z.object({ id: z.string(), key: z.string(), value: z.string(), highlight: z.boolean().optional() });
-export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), total: z.boolean().optional(), calendar: z.boolean().optional(), days: z.number().int().min(1).max(31).optional(), rows: z.array(ledgerRowSchema).max(60) }); // total: false hides the sum; calendar: rows are days (key = YYYY-MM-DD), days: how many it shows (4 when unset)
+export const ledgerBoxSchema = z.object({ id: z.string(), label: z.string(), x: z.number(), y: z.number(), width: z.number(), textScale, centered: z.boolean().optional(), total: z.boolean().optional(), calendar: z.boolean().optional(), days: z.number().int().min(1).max(31).optional(), rows: z.array(ledgerRowSchema).max(120) }); // total: false hides the sum; calendar: rows are days (key = YYYY-MM-DD), days: how many it shows (4 when unset)
 export type LedgerBoxState = z.infer<typeof ledgerBoxSchema>;
 export type ProgressBoxState = z.infer<typeof progressBoxSchema>;
 export type NoteBoxState = z.infer<typeof noteBoxSchema>;
@@ -39,20 +39,36 @@ function migrate(raw: unknown) {
   const { mini: _m, ...rest } = d;
   return { ...rest, items: d.items.slice(0, 1), bars: [...bars, ...(d.bars ?? [])], notes: [...notes, ...(d.notes ?? [])] };
 }
-const MAX_PARENTS_ = 30;
-const dashboardContentObject = z.object({ title: z.string(), items: z.array(itemSchema).length(1), photos: z.array(photoSchema), graphs: z.array(graphSchema).default([]), bars: z.array(progressBoxSchema).default([]), notes: z.array(noteBoxSchema).default([]), ledgers: z.array(ledgerBoxSchema).default([]), view: viewSchema.default({ zoom: 1, x: 0, y: 0 }) });
+// Saves may hold more tabs than the + buttons allow: two devices can each add the last one at the same time.
+const MAX_PARENTS_ = 60;
+/** id: tells tabs apart when several devices add, move or delete them; older saves get one from their position. */
+const dashboardContentObject = z.object({ id: z.string().optional(), title: z.string(), items: z.array(itemSchema).length(1), photos: z.array(photoSchema), graphs: z.array(graphSchema).default([]), bars: z.array(progressBoxSchema).default([]), notes: z.array(noteBoxSchema).default([]), ledgers: z.array(ledgerBoxSchema).default([]), view: viewSchema.default({ zoom: 1, x: 0, y: 0 }) });
 const dashboardContentSchema = z.preprocess(migrate, dashboardContentObject);
 /** Most subtabs a parent tab can hold (was 7). Older saves with fewer load unchanged. */
 export const MAX_SUBTABS = 10;
-export const dashboardSchema = z.preprocess(migrate, dashboardContentObject.extend({ subTabs: z.array(dashboardContentSchema).max(MAX_SUBTABS).default([]) }));
-export const boardSchema = z.object({ active: z.number().int().min(0).max(29).nullable(), activeSubtab: z.number().int().min(0).max(MAX_SUBTABS - 1).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) });
+export const dashboardSchema = z.preprocess(migrate, dashboardContentObject.extend({ subTabs: z.array(dashboardContentSchema).max(MAX_SUBTABS * 2).default([]) }));
+/** Gives every tab without an id one from its position, so every device reading the same save picks the same ids. */
+export function withTabIds<S extends { id?: string | undefined }, B extends { dashboards: (S & { subTabs: S[] })[] }>(board: B): B {
+  const all = board.dashboards.flatMap(d => [d, ...d.subTabs]);
+  const used = new Set(all.map(d => d.id));
+  if (used.size === all.length && !used.has(undefined)) return board;
+  const taken = new Set<string>();
+  const idFor = (current: string | undefined, fallback: string) => {
+    let id = current && !taken.has(current) ? current : fallback;
+    while (taken.has(id) || (id !== current && used.has(id))) id += "x";
+    taken.add(id);
+    return id;
+  };
+  return { ...board, dashboards: board.dashboards.map((d, i) => ({ ...d, id: idFor(d.id, `tab-${i}`), subTabs: d.subTabs.map((sub, j) => ({ ...sub, id: idFor(sub.id, `tab-${i}-${j}`) })) })) };
+}
+export const boardSchema = z.object({ active: z.number().int().min(0).max(MAX_PARENTS_ - 1).nullable(), activeSubtab: z.number().int().min(0).max(MAX_SUBTABS * 2 - 1).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) }).transform(board => withTabIds(board));
 export const MAX_PARENTS = 30;
 /**
  * Version of the saved board's shape. Raise it whenever boards gain data that an older page would silently
  * drop when saving (e.g. 2 = dashboard boxes). The cloud refuses saves from pages built for an older format,
  * so a tab left open from before an update can never erase newer content.
  */
-export const BOARD_FORMAT = 4; // 3 = up to 10 subtabs per parent; 4 = dashboard boxes can hide their total
+export const BOARD_FORMAT = 5; // 3 = up to 10 subtabs per parent; 4 = dashboard boxes can hide their total; 5 = tabs have ids
 export function addParent(board: BoardState): BoardState {
   if (board.dashboards.length >= MAX_PARENTS) return board;
   return { ...board, active: board.dashboards.length, activeSubtab: null, dashboards: [...board.dashboards, { ...newDashboard(), subTabs: [] }] };
@@ -68,7 +84,7 @@ export function newDashboard(): DashboardState {
   const items = [{ label: "metric 1", value: 0, text: "" }];
   const bars = Array.from({ length: 6 }, (_, i) => ({ id: uid(), label: `metric ${i + 2}`, value: 0, x: 24, y: 80 + i * 64, width: 220 }));
   const notes = Array.from({ length: 7 }, (_, i) => ({ id: uid(), label: `note ${i + 1}`, text: "", x: 24 + (i % 4) * 184, y: 490 + Math.floor(i / 4) * 174, width: 160, height: 150 }));
-  return { title: "", items, photos: [], graphs: [], bars, notes, ledgers: [], view: { zoom: 1, x: 0, y: 0 } };
+  return { id: uid(), title: "", items, photos: [], graphs: [], bars, notes, ledgers: [], view: { zoom: 1, x: 0, y: 0 } };
 }
 export function addSubtab(board: BoardState): BoardState {
   const parent = board.active === null ? undefined : board.dashboards[board.active];
@@ -117,63 +133,6 @@ export function removeParent(board: BoardState, index: number): BoardState {
   if (board.dashboards.length <= 1 || !board.dashboards[index]) return board;
   const active = board.active === null ? null : board.active === index ? null : board.active > index ? board.active - 1 : board.active;
   return { ...board, active, activeSubtab: board.active === index ? null : board.activeSubtab, dashboards: board.dashboards.filter((_, i) => i !== index) };
-}
-
-// ---- Merging edits from two browsers ----
-// Three-way merge: "base" is the version both started from. For every part of the board, whoever changed
-// it wins; if both changed the very same part, "mine" (this browser) wins. Boxes, pictures and graphs are
-// matched by id, so edits to different boxes on the same tab are both kept, and deletions stick.
-const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-const pick = <T,>(base: T | undefined, mine: T, theirs: T): T => base !== undefined && sameValue(mine, base) ? theirs : mine;
-
-function mergeById<T extends { id: string }>(base: T[] = [], mine: T[] = [], theirs: T[] = []): T[] {
-  const index = (list: T[]) => new Map(list.map(item => [item.id, item]));
-  const B = index(base), M = index(mine), T_ = index(theirs);
-  const ids = [...mine.map(item => item.id), ...theirs.map(item => item.id).filter(id => !M.has(id))];
-  const out: T[] = [];
-  for (const id of ids) {
-    const b = B.get(id), m = M.get(id), t = T_.get(id);
-    if (m && t) out.push(pick(b, m, t));
-    else if (m) { if (!(b && sameValue(b, m))) out.push(m); }       // they deleted it, unless I changed it
-    else if (t) { if (!(b && sameValue(b, t))) out.push(t); }       // I deleted it, unless they changed it
-  }
-  return out;
-}
-
-function mergeDashboard<D extends DashboardState & { subTabs?: DashboardState[] }>(base: D | undefined, mine: D, theirs: D): D {
-  if (!base) return mine;
-  const merged = {
-    ...mine,
-    title: pick(base.title, mine.title, theirs.title),
-    items: pick(base.items, mine.items, theirs.items),
-    view: pick(base.view, mine.view, theirs.view),
-    photos: mergeById(base.photos, mine.photos, theirs.photos),
-    graphs: mergeById(base.graphs, mine.graphs, theirs.graphs),
-    bars: mergeById(base.bars, mine.bars, theirs.bars),
-    notes: mergeById(base.notes, mine.notes, theirs.notes),
-    ledgers: mergeById(base.ledgers, mine.ledgers, theirs.ledgers),
-  } as D;
-  if (mine.subTabs && theirs.subTabs) {
-    const b = base.subTabs ?? [];
-    merged.subTabs = b.length === mine.subTabs.length && b.length === theirs.subTabs.length
-      ? mine.subTabs.map((sub, i) => mergeDashboard(b[i], sub, theirs.subTabs![i]!))
-      : pick(base.subTabs, mine.subTabs, theirs.subTabs);
-  }
-  return merged;
-}
-
-/** Combines this browser's board with another browser's newer save of the same slot. */
-export function mergeBoards(base: BoardState, mine: BoardState, theirs: BoardState): BoardState {
-  const b = base.dashboards, m = mine.dashboards, t = theirs.dashboards;
-  const dashboards = b.length === m.length && b.length === t.length
-    ? m.map((dashboard, i) => mergeDashboard(b[i], dashboard, t[i]!))
-    : pick(b, m, t); // tabs added, removed or reordered on one side: keep that side's tab list
-  return {
-    ...mine, // which tab is open stays per browser
-    homePhotos: mergeById(base.homePhotos, mine.homePhotos, theirs.homePhotos),
-    homeView: pick(base.homeView, mine.homeView, theirs.homeView),
-    dashboards,
-  };
 }
 
 // ---- Scheduled unchecking ----

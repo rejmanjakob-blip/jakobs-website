@@ -144,10 +144,16 @@ async function decodePhotos(snapshot: unknown): Promise<unknown> {
   for (let i = 0; i < hashes.length; i += 8) {
     const batch = hashes.slice(i, i + 8);
     const found = await cloudGetPhotos({ data: batch });
+    // "" means it did not fit in this answer: ask for it again.
+    hashes.push(...batch.filter((_, j) => found[j] === ""));
     batch.forEach((hash, j) => { const src = found[j]; if (src) { photoOf.set(hash, src); hashOf.set(src, hash); uploaded.add(hash); } });
   }
   return mapSources(snapshot, src => src.startsWith(PHOTO_REF) ? photoOf.get(src.slice(PHOTO_REF.length)) ?? src : src);
 }
+
+/** A copy without the pictures the cloud already holds, so keeping a draft on this device stays small. */
+export const lightPictures = (board: BoardState) => mapSources(board, src => { const hash = hashOf.get(src); return hash && uploaded.has(hash) ? PHOTO_REF + hash : src; });
+export const fullPictures = (board: unknown) => decodePhotos(board);
 
 function cloudBackend(mirror: Backend | null, videos: Backend): Backend {
   return {

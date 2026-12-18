@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { amountOf, goalPercent, isGoalRow, ledgerTotal } from "@/components/ledger-box";
-import { boardSchema, initialBoard, mergeBoards, type BoardState } from "@/lib/board-state";
+import { boardSchema, initialBoard, type BoardState } from "@/lib/board-state";
+import { mergeBoards } from "@/lib/board-merge";
 
 const row = (key: string, value: string) => ({ id: key, key, value });
 

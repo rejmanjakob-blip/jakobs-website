@@ -86,18 +86,29 @@ export const cloudPutPhoto = createServerFn({ method: "POST" })
 
 export const cloudGetPhotos = createServerFn({ method: "POST" }).inputValidator(z.array(hashSchema).max(8)).handler(async ({ data }) => {
   const { pipeline } = await server();
-  return pipeline<string | null>(data.map(hash => ["GET", PHOTO_PREFIX + hash]));
+  // Hosts cap one answer at 4.5 MB: pictures that do not fit come back as "" and are asked for again.
+  const sizes = await pipeline<number>(data.map(hash => ["STRLEN", PHOTO_PREFIX + hash]));
+  let total = 0;
+  const fits = sizes.map((size, i) => { if (i > 0 && total + size > 4_000_000) return false; total += size; return true; });
+  const found = await pipeline<string | null>(data.filter((_, i) => fits[i]).map(hash => ["GET", PHOTO_PREFIX + hash]));
+  return fits.map(fit => fit ? found.shift() ?? null : "");
 });
 
-// Live count: each visible board checks in with a random id; ids not heard from for HERE_MS drop out.
-const HERE_MS = 75_000;
+// Live count: each open board checks in with a random id; ids not heard from for HERE_MS drop out.
+const HERE_MS = 150_000;
 const HERE_SCRIPT = `
 redis.call('ZADD', KEYS[1], ARGV[1], ARGV[3])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[2])
 redis.call('PEXPIRE', KEYS[1], ARGV[4])
 return redis.call('ZCARD', KEYS[1])`;
 
-/** Checks a board in and returns how many are on screen now, or null when the cloud is not set up. */
+/** A closing page takes itself out of the count. */
+export const cloudLeave = createServerFn({ method: "POST" }).inputValidator(z.string().regex(/^[0-9a-f]{32}$/)).handler(async ({ data: id }) => {
+  const mod = await server().catch(() => null);
+  if (mod) await mod.redis(["ZREM", "glow:here", id]);
+});
+
+/** Checks a board in and returns how many are open now, or null when the cloud is not set up. */
 export const cloudHere = createServerFn({ method: "POST" }).inputValidator(z.string().regex(/^[0-9a-f]{32}$/)).handler(async ({ data: id }) => {
   const mod = await server().catch(() => null);
   if (!mod) return null;

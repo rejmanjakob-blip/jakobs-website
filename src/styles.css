@@ -138,6 +138,9 @@
     border-color: var(--color-border);
   }
 
+  /* The backdrop behind the page: dark too, so no white shows at an edge, while resizing or before the page paints. */
+  html { background-color: #000; color-scheme: dark; }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);

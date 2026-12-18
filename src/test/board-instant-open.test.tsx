@@ -8,7 +8,8 @@ vi.mock("@/lib/local-saves", () => ({ writeSave: api.write, readSave: api.read, 
 vi.mock("@/lib/board-cache", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/board-cache")>()), readCachedBoard: api.cached, cacheBoard: api.cache }));
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); });
 
-const titled = (title: string): BoardState => { const board = initialBoard(); return { ...board, dashboards: board.dashboards.map((d, i) => i === 0 ? { ...d, title } : d) }; };
+const board = initialBoard();
+const titled = (title: string): BoardState => { return { ...board, dashboards: board.dashboards.map((d, i) => i === 0 ? { ...d, title } : d) }; };
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 
 describe("Opening from this device's copy", () => {

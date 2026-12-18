@@ -77,6 +77,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // Private board: ask search engines and crawlers not to index or follow anything.
       { name: "robots", content: "noindex, nofollow, noarchive" },
       { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
+      { name: "theme-color", content: "#000000" },
       { title: "Vas Hermeticum" },
       { name: "description", content: "Personal progress dashboards with notes and background photos." },
       { property: "og:title", content: "Vas Hermeticum" },
@@ -126,7 +127,7 @@ function NoTypingSuggestions() {
 function RootShell({ children }: { children: ReactNode }) {
   return (
     // spellCheck on <html> is inherited by every text field: no red underlines anywhere.
-    <html lang="en" spellCheck={false}>
+    <html lang="en" spellCheck={false} style={{ backgroundColor: "#000" }}>
       <head>
         <HeadContent />
       </head>

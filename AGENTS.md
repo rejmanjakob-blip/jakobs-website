@@ -5,13 +5,15 @@ Vas Hermeticum: TanStack Start + React. Dev server `bun run dev` (port 8080), te
 ## Saves (never lose data)
 
 - All saving goes through src/lib/local-saves.ts: Upstash Redis cloud slots when configured (pictures stored once by hash, version compare-and-set, SITE_PASSWORD required on Vercel); otherwise the git-ignored `saves/` folder via the vite dev plugin, or browser IndexedDB on deployed builds.
-- useBoardPersistence queues all writes and never autosaves over a slot that failed to load.
+- useBoardPersistence queues all writes, retries failed ones, and never autosaves over a slot that failed to load. Saving and pulling take turns; other devices' saves are merged per field (src/lib/board-merge.ts, tabs matched by `id`), never swapped in whole. src/test/many-tabs.test.tsx simulates four boards at once (RUNS=300 for a long run).
+- Unsaved edits are also kept on the device (src/lib/board-drafts.ts) and merged back in if the page closed before they were saved.
+- Vercel refuses requests and answers over 4.5 MB: pictures are shrunk to fit when inserted (src/lib/shrink-picture.ts).
 - Instant open: src/lib/board-cache.ts holds this device's copy of the last board (own IndexedDB database, stamped by cloud version or saved_at). It is shown at once; autosave waits for the real slot, which is then kept, replaces the copy, or is merged with edits made meanwhile. The blank board stays hidden until html[data-board-ready].
 - Older saves must keep loading: new fields are optional with defaults in board-state's schema, and new templates are generated separately from migration so saved content is never renamed or moved.
 
 ## What's on the board
 
-- Top bar: Home (moon), parent tabs (max MAX_PARENTS) with up to MAX_SUBTABS subtabs each, undo (3 steps), hide media, mute, save slots, help. Tabs reorder by drag; a 3 s hold plus two confirmations deletes; the last tab stays. A live count (HereNow) shows boards on screen now: each visible board checks in every 30 s to the Upstash key `glow:here`; hidden without the cloud.
+- Top bar: Home (moon), parent tabs (max MAX_PARENTS) with up to MAX_SUBTABS subtabs each, undo (3 steps), hide media, mute, save slots, help. Tabs reorder by drag; a 3 s hold plus two confirmations deletes; the last tab stays. A live count (HereNow) shows open boards, hidden tabs included: each checks in to the Upstash key `glow:here`, leaves on pagehide, and expires after 150 s; hidden without the cloud.
 - Home: pictures plus domain rings, with its own zoom/pan saved as a view-only transform.
 - Dashboards (DashboardView): pan/zoom saved per dashboard; gesture deltas are divided by zoom so stored coordinates stay stable. Every tab and subtab is mounted at once. A tab with a spinning circle opens centred on it (the anchor: shown only, saved once the user pans or zooms); its zoom buttons and reset work around it.
 - Boxes (floating-boxes): progress, checklist notes (checkbox lines encoded in the note text), bar graphs (bar-graphs), and ledgers (ledger-box: code/amount rows; a bare code like "A1" sums every "A1.x" line on the board; a "Goal" line adds a percent bar). A ledger saved with `calendar` is a day table instead: 4 days, or `days`, always starting today. On touch screens ledgers edit in a full-size sheet (.ledger-sheet, 16px text). Optional per-box `reset` schedules unchecking (src/lib/reset-schedule.ts).

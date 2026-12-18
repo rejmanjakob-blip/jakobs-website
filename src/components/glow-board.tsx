@@ -6,7 +6,7 @@ import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroun
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { HereNow } from "@/components/here-now";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
-import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
+import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type BoardState, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
@@ -27,10 +27,12 @@ export function GlowBoard() {
   const lastBoard = useRef(board);
   const lastChange = useRef(0);
   const undoing = useRef(false);
+  const folded = useRef(new WeakSet<BoardState>());
   const [canUndo, setCanUndo] = useState(false);
   useEffect(() => {
     if (lastBoard.current === board) return;
-    if (undoing.current) undoing.current = false;
+    if (folded.current.has(board)) { /* Another device's edits arriving is not something to undo here. */ }
+    else if (undoing.current) undoing.current = false;
     else {
       const now = Date.now();
       if (now - lastChange.current > 500) history.current = [...history.current, lastBoard.current].slice(-3);
@@ -43,6 +45,11 @@ export function GlowBoard() {
   const restoreBoard = (restored: ReturnType<typeof initialBoard>) => {
     history.current = []; undoing.current = true; lastChange.current = 0; setCanUndo(false);
     setBoard(restored);
+  };
+  // Edits from another device also go into the undo steps, so undoing here never removes them.
+  const mergeBoard = (update: (state: BoardState) => BoardState) => {
+    history.current = history.current.map(update);
+    setBoard(previous => { const next = update(previous); folded.current.add(next); return next; });
   };
   const undo = () => {
     const previous = history.current.pop();
@@ -200,7 +207,7 @@ export function GlowBoard() {
         className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={toggleAllMuted}>
         {allMuted ? <VolumeX strokeWidth={1.5} /> : <Volume2 strokeWidth={1.5} />}</Button>
       <HereNow />
-      <BoardSaveMenu snapshot={board} onRestore={restoreBoard} onMerge={setBoard} />
+      <BoardSaveMenu snapshot={board} onRestore={restoreBoard} onMerge={mergeBoard} />
       <Button variant="outline" aria-label="How to use" title="How to use" aria-expanded={helpOpen} data-no-subtab-prompt
         className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHelpOpen(v => !v)}><CircleHelp strokeWidth={1.25} /></Button>
     </nav>

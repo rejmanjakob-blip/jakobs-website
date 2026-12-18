@@ -1,9 +1,9 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HereNow } from "@/components/here-now";
-import { cloudHere } from "@/lib/cloud-saves.functions";
+import { cloudHere, cloudLeave } from "@/lib/cloud-saves.functions";
 
-vi.mock("@/lib/cloud-saves.functions", () => ({ cloudHere: vi.fn() }));
+vi.mock("@/lib/cloud-saves.functions", () => ({ cloudHere: vi.fn(), cloudLeave: vi.fn(async () => {}) }));
 const ping = vi.mocked(cloudHere);
 let hidden = false;
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -22,16 +22,13 @@ it("shows the count and refreshes it with the same id", async () => {
   expect(ping.mock.calls[0]).toEqual(ping.mock.calls[1]);
 });
 
-it("pauses while hidden and checks in on return", async () => {
+it("still counts a hidden tab, checking in less often", async () => {
   ping.mockResolvedValue(1);
   render(<HereNow />);
   await wait(0);
   setHidden(true);
   await wait(120_000);
-  expect(ping).toHaveBeenCalledTimes(1);
-  setHidden(false);
-  await wait(0);
-  expect(ping).toHaveBeenCalledTimes(2);
+  expect(ping).toHaveBeenCalledTimes(4);
 });
 
 it("stays hidden and stops asking without the cloud", async () => {
@@ -51,13 +48,14 @@ it("recovers after a failed check-in", async () => {
   expect(container).toHaveTextContent("3here now");
 });
 
-it("keeps its id across a reload", async () => {
+it("sends its goodbye the moment the page closes", async () => {
   ping.mockResolvedValue(1);
+  vi.mocked(cloudLeave).mockImplementation((async (options: { fetch: typeof fetch }) => { await options.fetch("/leave", { method: "POST" }); }) as never);
+  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
   render(<HereNow />);
   await wait(0);
-  cleanup();
-  render(<HereNow />);
-  await wait(0);
-  expect(ping).toHaveBeenCalledTimes(2);
-  expect(ping.mock.calls[0]).toEqual(ping.mock.calls[1]);
+  expect(send).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event("pagehide"));
+  expect(send).toHaveBeenCalledWith("/leave", { method: "POST", keepalive: true });
+  send.mockRestore();
 });

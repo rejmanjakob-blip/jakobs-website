@@ -1,3 +1,4 @@
+import { shrinkPicture } from "@/lib/shrink-picture";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,15 +69,18 @@ export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (p
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result !== "string") return;
-        const src = reader.result;
+        const original = reader.result;
         const image = new Image();
+        image.onerror = () => toast.error("This picture could not be opened.");
         image.onload = () => {
+          let src: string;
+          try { src = shrinkPicture(original, image); } catch (e) { toast.error(e instanceof Error ? e.message : "This picture is too big to sync."); return; }
           const width = Math.min(360, window.innerWidth * 0.6);
           const photo: Photo = { id: crypto.randomUUID(), src, x: controlled?.centered ? -width / 2 : controlled?.place ? controlled.place().x - width / 2 : Math.max(0, (window.innerWidth - width) / 2), y: controlled?.centered ? -width / (image.naturalWidth / image.naturalHeight) / 2 : (controlled?.place?.().y ?? 240), width, ratio: image.naturalWidth / image.naturalHeight, rotation: 0, flipped: false };
           setPhotos(list => [...list, photo]);
           select(photo.id);
         };
-        image.src = src;
+        image.src = original;
       };
       reader.readAsDataURL(file);
     });

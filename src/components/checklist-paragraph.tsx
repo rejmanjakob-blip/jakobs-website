@@ -35,6 +35,17 @@ export function ChecklistParagraph({ value, onChange, label, className, style }:
     pendingCaret.current = change.caret;
     onChange(change.text);
   };
+  // Where the caret was, and the text it was in: when another device's edit lands while typing, it stays by the same words.
+  const caret = useRef({ text: value, at: 0 });
+  useLayoutEffect(() => {
+    const element = input.current, before = caret.current;
+    if (pendingCaret.current !== null || !element || document.activeElement !== element || before.text === value) return;
+    let same = 0;
+    while (same < before.at && before.text[same] === value[same]) same++;
+    const at = same === before.at ? before.at : Math.max(same, value.length - (before.text.length - before.at));
+    element.setSelectionRange(at, at);
+    caret.current = { text: value, at };
+  }, [value]);
   useLayoutEffect(() => {
     if (pendingCaret.current === null || !input.current) return;
     input.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
@@ -51,7 +62,8 @@ export function ChecklistParagraph({ value, onChange, label, className, style }:
     return true;
   };
   return <textarea ref={input} value={value} aria-label={label} placeholder="Write a paragraph…" className={className} style={style}
-    onChange={event => { lastEnter.current = false; taps.current = null; onChange(event.target.value); }}
+    onSelect={event => { caret.current = { text: event.currentTarget.value, at: event.currentTarget.selectionStart }; }}
+    onChange={event => { caret.current = { text: event.target.value, at: event.target.selectionStart }; lastEnter.current = false; taps.current = null; onChange(event.target.value); }}
     onClick={event => {
       const element = event.currentTarget;
       const caret = element.selectionStart;

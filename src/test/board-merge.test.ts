@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { initialBoard, mergeBoards, type BoardState } from "@/lib/board-state";
+import { boardSchema, initialBoard, removeParent, reorderParent, type BoardState } from "@/lib/board-state";
+import { mergeBoards, mergeText } from "@/lib/board-merge";
 
 const clone = (b: BoardState): BoardState => JSON.parse(JSON.stringify(b));
 
@@ -22,11 +23,11 @@ describe("Merging edits from two browsers", () => {
     expect(merged.dashboards[5]!.title).toBe("Health");
     expect(merged.homePhotos.map(p => p.id)).toEqual(["p1"]);
   });
-  it("lets this browser win when both changed the same note", () => {
+  it("keeps both when two browsers wrote in the same empty note", () => {
     const base = initialBoard();
     const mine = clone(base); mine.dashboards[0]!.notes[0]!.text = "mine";
     const theirs = clone(base); theirs.dashboards[0]!.notes[0]!.text = "theirs";
-    expect(mergeBoards(base, mine, theirs).dashboards[0]!.notes[0]!.text).toBe("mine");
+    expect(mergeBoards(base, mine, theirs).dashboards[0]!.notes[0]!.text).toBe("mine\ntheirs");
   });
   it("respects deletions and additions from either side", () => {
     const base = initialBoard();
@@ -36,6 +37,30 @@ describe("Merging edits from two browsers", () => {
     const ids = mergeBoards(base, mine, theirs).dashboards[0]!.notes.map(n => n.id);
     expect(ids).not.toContain(removedId);
     expect(ids).toContain("new");
+  });
+  it("keeps edits to different lines and checkboxes of one note", () => {
+    expect(mergeText("☐ milk\n☐ eggs\n☐ tea", "■ milk\n☐ eggs\n☐ tea", "☐ oat milk\n☐ eggs\n■ tea\n☐ rice")).toBe("■ oat milk\n☐ eggs\n■ tea\n☐ rice");
+    expect(mergeText("a\nb\nc", "a\nc", "a\nb\nc\nd")).toBe("a\nc\nd");
+  });
+  it("keeps a move on one side and a resize on the other", () => {
+    const base = initialBoard();
+    const mine = clone(base); mine.dashboards[0]!.notes[0]!.x = 500;
+    const theirs = clone(base); theirs.dashboards[0]!.notes[0]!.width = 300;
+    expect(mergeBoards(base, mine, theirs).dashboards[0]!.notes[0]).toMatchObject({ x: 500, width: 300 });
+  });
+  it("matches tabs by id when one side reorders or deletes them", () => {
+    const base = initialBoard();
+    const mine = { ...reorderParent(clone(base), 0, 4), active: 4 };
+    const theirs = removeParent(clone(base), 2); theirs.dashboards[0]!.title = "Rig";
+    const merged = mergeBoards(base, mine, theirs);
+    expect(merged.dashboards).toHaveLength(9);
+    expect(merged.dashboards[merged.active!]!.title).toBe("Rig");
+  });
+  it("gives older saves the same tab ids on every device", () => {
+    const old = clone(initialBoard()); old.dashboards.forEach(d => { delete d.id; });
+    const ids = boardSchema.parse(old).dashboards.map(d => d.id);
+    expect(boardSchema.parse(clone(old)).dashboards.map(d => d.id)).toEqual(ids);
+    expect(new Set(ids).size).toBe(10);
   });
   it("keeps which tab is open per browser", () => {
     const base = initialBoard();
