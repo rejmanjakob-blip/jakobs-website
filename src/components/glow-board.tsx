@@ -4,6 +4,7 @@ import { MediaHiddenContext, SoundContext } from "@/components/background-photos
 import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroundPhotos, useBiggestCircle } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
+import { HereNow } from "@/components/here-now";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
 import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
@@ -198,6 +199,7 @@ export function GlowBoard() {
       <Button variant="outline" aria-label={allMuted ? "Allow video sound" : "Turn off all video sound"} aria-pressed={allMuted} title={allMuted ? "All sound is off: click to allow sound" : "Sound allowed: click to silence every video"}
         className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={toggleAllMuted}>
         {allMuted ? <VolumeX strokeWidth={1.5} /> : <Volume2 strokeWidth={1.5} />}</Button>
+      <HereNow />
       <BoardSaveMenu snapshot={board} onRestore={restoreBoard} onMerge={setBoard} />
       <Button variant="outline" aria-label="How to use" title="How to use" aria-expanded={helpOpen} data-no-subtab-prompt
         className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHelpOpen(v => !v)}><CircleHelp strokeWidth={1.25} /></Button>

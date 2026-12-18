@@ -88,3 +88,19 @@ export const cloudGetPhotos = createServerFn({ method: "POST" }).inputValidator(
   const { pipeline } = await server();
   return pipeline<string | null>(data.map(hash => ["GET", PHOTO_PREFIX + hash]));
 });
+
+// Live count: each visible board checks in with a random id; ids not heard from for HERE_MS drop out.
+const HERE_MS = 75_000;
+const HERE_SCRIPT = `
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[3])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[2])
+redis.call('PEXPIRE', KEYS[1], ARGV[4])
+return redis.call('ZCARD', KEYS[1])`;
+
+/** Checks a board in and returns how many are on screen now, or null when the cloud is not set up. */
+export const cloudHere = createServerFn({ method: "POST" }).inputValidator(z.string().regex(/^[0-9a-f]{32}$/)).handler(async ({ data: id }) => {
+  const mod = await server().catch(() => null);
+  if (!mod) return null;
+  const now = Date.now();
+  return mod.redis<number>(["EVAL", HERE_SCRIPT, 1, "glow:here", now, now - HERE_MS, id, HERE_MS]);
+});
