@@ -1,4 +1,4 @@
-import { cloudLeave, cloudPresence } from "@/lib/cloud-saves.functions";
+import { cloudLeave, cloudLivePull, cloudLivePush, cloudPresence } from "@/lib/cloud-saves.functions";
 import type { CheckIn, TabInfo } from "@/lib/presence-rules";
 
 /**
@@ -8,21 +8,30 @@ import type { CheckIn, TabInfo } from "@/lib/presence-rules";
  * Handover: the old tab stops accepting edits, saves what it has, and only then yields; the new tab first loads
  * that save, then starts editing. Board merging stays underneath as a safety net and nothing ever gates saving.
  *
+ * Edits show on the other screens as they happen: same browser directly, other devices through one small cloud
+ * value that is written and read quickly only while someone edits. The saves behind it stay the truth.
+ *
  * unknown: no answer yet, off: no cloud (both edit freely) · editor · handing: saving before giving it away ·
  * receiving: loading the other tab's last save · viewer.
  */
 export type Role = "unknown" | "off" | "editor" | "handing" | "receiving" | "viewer";
 export type Presence = { role: Role; tabs: TabInfo[] | null; editor: string; asking: "" | "prompt" | "waiting"; lostTo: string };
 /** What the saving side offers (use-board-persistence.ts). */
-export type SaveLink = { clean: () => boolean; saveNow: () => Promise<void>; pullLatest: () => Promise<void> };
+export type SaveLink = { clean: () => boolean; saveNow: () => Promise<void>; pullLatest: () => Promise<void>;
+  /** Shows the editing tab's newest changes. */ follow: (message: string) => Promise<void>;
+  /** This tab now edits: changes that were only followed here and never saved become its own. */ adopt: () => void };
 type Action = Exclude<CheckIn["action"], "leave">;
 
 const IDLE_MS = 15_000;
-const BUSY_MS = 5_000;
+const BUSY_MS = 2_000; // also how soon a device that just opened the board is noticed while editing
 const HIDDEN_MS = 60_000; // browsers slow hidden tabs down to about one timer a minute anyway
 const ASK_MS = 1_000;
 const TYPING_MS = 10_000; // edits this recent count as still being made
 const PULL_LIMIT_MS = 8_000;
+const NEAR_MS = 100; // between live updates to tabs of this browser
+const FAR_MS = 300; // between live updates to other devices
+/** How often a watching screen looks for news from another device: [time since the last change, pause]. */
+const WATCH: [number, number][] = [[300_000, 300], [Infinity, 3_000]];
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 export function tabLabel(agent: string, host: string) {
@@ -31,6 +40,17 @@ export function tabLabel(agent: string, host: string) {
   const device = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Windows/.test(agent) ? "Windows"
     : /Mac OS/.test(agent) ? "Mac" : /Linux/.test(agent) ? "Linux" : "";
   return `${browser}${device ? ` on ${device}` : ""}${/^(localhost|127\.)/.test(host) ? " (local copy)" : ""}`;
+}
+
+/** Shared by the tabs of one browser. Without storage every tab counts as its own device and goes through the cloud. */
+function browserId() {
+  const made = Math.random().toString(36).slice(2, 12);
+  try {
+    const kept = localStorage.getItem("glow-board:browser");
+    if (kept) return kept;
+    localStorage.setItem("glow-board:browser", made);
+    return made;
+  } catch { return made; }
 }
 
 export function createPresence() {
@@ -43,8 +63,9 @@ export function createPresence() {
   let channel: BroadcastChannel | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = true, running = false, again = false, next: Action = "";
+  let browser = "";
   let opened = 0, lastInput = -Infinity, reportedBusy = false;
-  const tell = (message: "want" | "changed" | "left" | "saved") => { try { channel?.postMessage(message); } catch { /* Closed: the timers still do it. */ } };
+  const tell = (message: "want" | "changed" | "left" | { live: string }) => { try { channel?.postMessage(message); } catch { /* Closed: the timers still do it. */ } };
 
   const busy = () => (link ? !link.clean() : false) || (!document.hidden && Date.now() - lastInput < TYPING_MS);
   const schedule = () => {
@@ -60,12 +81,52 @@ export function createPresence() {
     if (state.role === "editor" && !reportedBusy) { reportedBusy = true; void checkIn(); }
   };
 
+  // ---- Live edits, sending ----
+  let make: (() => string | null) | null = null;
+  const faraway = () => state.tabs?.some(tab => tab.id !== id && tab.browser !== browser) ?? false;
+  /** Sends at once, then at most every `gap` ms, always ending with the newest. */
+  const sender = (gap: number, wanted: () => boolean, send: (message: string) => unknown) => {
+    let due = false, sending = false;
+    const run = async () => {
+      if (sending) return;
+      sending = true;
+      while (due && !stopped && wanted()) {
+        due = false;
+        const message = make?.();
+        if (message) { try { await send(message); } catch { /* The save still brings it. */ } }
+        await sleep(gap);
+      }
+      sending = false;
+    };
+    return { news: () => { due = true; void run(); }, retry: () => { if (due) void run(); } };
+  };
+  let sent = 0, seen = "";
+  const near = sender(NEAR_MS, () => channel !== null, message => tell({ live: message }));
+  const far = sender(FAR_MS, faraway, message => cloudLivePush({ data: { key: `${id}:${++sent}`, message } }));
+
+  // ---- Live edits, watching another device ----
+  let watching = false, lastNews = 0;
+  const watch = async () => {
+    if (watching) return;
+    watching = true;
+    lastNews = Date.now();
+    while (!stopped && state.role === "viewer" && !document.hidden && state.tabs?.find(tab => tab.id === state.editor)?.browser !== browser) {
+      try {
+        const news = await cloudLivePull({ data: seen });
+        if (news) { seen = news.key; lastNews = Date.now(); if (news.key.startsWith(state.editor)) await link?.follow(news.message); }
+      } catch { /* Offline: the next look tries again. */ }
+      await sleep(WATCH.find(([since]) => Date.now() - lastNews < since)![1]);
+    }
+    watching = false;
+  };
+
   const receive = async () => {
     set({ role: "receiving" });
     // The old tab's last save goes on screen before the first edit here.
     await Promise.race([link?.pullLatest().catch(() => {}), sleep(PULL_LIMIT_MS)]);
     if (state.role !== "receiving") return;
     set({ role: "editor", asking: "", lostTo: "" });
+    link?.adopt();
     tell("changed");
   };
   const hand = async () => {
@@ -82,6 +143,7 @@ export function createPresence() {
   const apply = (answer: { editor: string; want: string; tabs: TabInfo[] }, sent: Action) => {
     const mine = answer.editor === id, { role } = state;
     set({ tabs: answer.tabs, editor: answer.editor });
+    far.retry(); // someone started watching since the last edit
     if (mine) {
       if (role === "unknown") { set({ role: "editor" }); tell("changed"); }
       else if (role === "viewer") void receive();
@@ -91,6 +153,7 @@ export function createPresence() {
     }
     if (role !== "viewer") set({ role: "viewer", lostTo: role === "unknown" ? "" : answer.tabs.find(tab => tab.id === answer.editor)?.label ?? "Another tab" });
     if (sent === "yield") tell("changed");
+    void watch();
     if (sent === "take" && answer.want === id) tell("want");
   };
 
@@ -107,7 +170,7 @@ export function createPresence() {
       next = "";
       try {
         reportedBusy = busy();
-        const answer = await cloudPresence({ data: { id, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent } });
+        const answer = await cloudPresence({ data: { id, browser, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent } });
         if (stopped) break;
         if (!answer) set({ role: "off", tabs: null, asking: "" }); else apply(answer, sent);
       } catch {
@@ -122,7 +185,7 @@ export function createPresence() {
   };
 
   const start = () => {
-    stopped = false; opened ||= Date.now();
+    stopped = false; opened ||= Date.now(); browser = browserId();
     // Built ahead of time: a closing page only gets to send a request that is ready to go.
     let goodbye: (() => Promise<unknown>) | null = null;
     void cloudLeave({ data: id, fetch: async (url, init) => {
@@ -149,7 +212,7 @@ export function createPresence() {
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("glow-presence");
       channel.onmessage = ({ data }) => {
-        if (data === "saved") void link?.pullLatest().catch(() => {});
+        if (typeof data === "object") { if (state.role === "viewer" && !document.hidden) void link?.follow(data.live).catch(() => {}); }
         else if (data === "left") setTimeout(() => void checkIn(), 700); // its goodbye reaches the cloud first
         else if (data === "changed" || state.role === "editor") void checkIn();
       };
@@ -186,7 +249,8 @@ export function createPresence() {
     takeOver: () => { if (state.role !== "viewer") return; set({ asking: "waiting" }); void checkIn("take"); },
     cancel: () => { const waiting = state.asking === "waiting"; set({ asking: "" }); if (waiting) void checkIn("cancel"); },
     attach: (save: SaveLink) => { link = save; return () => { if (link === save) link = null; }; },
-    saved: () => tell("saved"),
+    /** The board or its save changed here: shows it on the other screens. `message` is asked for when it is sent. */
+    publish: (message: () => string | null) => { if (state.role !== "editor" && state.role !== "handing") return; make = message; near.news(); far.news(); },
   };
 }
 export type PresenceStore = ReturnType<typeof createPresence>;

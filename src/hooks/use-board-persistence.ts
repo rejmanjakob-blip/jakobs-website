@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { applyResets, type BoardState } from "@/lib/board-state";
+import { applyResets, BOARD_FORMAT, type BoardState } from "@/lib/board-state";
 import { mergeBoards, sameBoard } from "@/lib/board-merge";
+import { diffBoard, patchBoard, type PatchStep } from "@/lib/board-patch";
+import { LIVE_LIMIT } from "@/lib/presence-rules";
 import { deleteDraft, dropDraft, keepDraft, leftoverDrafts } from "@/lib/board-drafts";
 import { cacheBoard, readCachedBoard, saveStamp } from "@/lib/board-cache";
-import { lastSlot, OutdatedPageError, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
+import { fullPictures, lastSlot, lightPictures, OutdatedPageError, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
+
+/**
+ * What the editing tab shows other screens between saves: its changes since save `base`. `prev` is the step from the
+ * save before it, so a screen that followed along moves on to the new save without reading the whole board.
+ */
+type Live = { format: number; slot: number; base: number; patch: PatchStep[]; prev?: PatchStep[] };
 
 export type SaveStatus = "loading" | "saving" | "saved" | "error" | "conflict";
 
@@ -32,8 +40,8 @@ const PAUSE_MS = 700;
 const STEADY_MS = 4_000; // typing without a pause is still saved this often, so other tabs can follow
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000];
 export function useBoardPersistence(snapshot: BoardState, onRestore: (board: BoardState) => void, onMerge: (update: (board: BoardState) => BoardState) => void = () => {},
-  /** viewing: this tab is view only, so looking around (which tab is open) is not worth a save. onSaved: the slot has a new save. */
-  options: { viewing?: () => boolean; onSaved?: () => void } = {}) {
+  /** viewing: this tab is view only, so looking around (which tab is open) is not worth a save. onLive: there is something new to show on other screens. */
+  options: { viewing?: () => boolean; onLive?: (message: () => string | null) => void } = {}) {
   const hooks = useRef(options);
   hooks.current = options;
   const [slot, setSlot] = useState<number | null>(null);
@@ -59,6 +67,11 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const failures = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busyUntil = useRef(0);
+  /** The last save made here: from which board to which. */
+  const lastStep = useRef<{ version: number; from: BoardState; to: BoardState } | null>(null);
+  /** While following another tab: the board as saved in the slot, without the live changes on screen. */
+  const followed = useRef<BoardState | null>(null);
+  const incoming = useRef<string | null>(null);
   const unsavedSince = useRef<number | null>(null);
   /** Drafts of closed pages that were merged in here; removed from this device once the slot has them. */
   const recovered = useRef<string[]>([]);
@@ -69,7 +82,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const remember = (target: number, board: BoardState, version: number, savedAt?: string | undefined) => cacheBoard({ slot: target, board, stamp: saveStamp(version, savedAt) });
 
   const applyLoaded = (target: number, loaded: { board: BoardState; version: number; saved_at?: string | undefined } | null, show = loaded?.board) => {
-    early.current = null;
+    early.current = null; followed.current = null;
     if (loaded && show) {
       remember(target, loaded.board, loaded.version, loaded.saved_at);
       // Overdue scheduled resets are applied before the board is shown; autosave then stores them.
@@ -158,7 +171,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     if (!loaded || activeSlot.current !== target) return;
     const theirs = loaded.board;
     const base = unsure.current.find(board => sameBoard(board, theirs)) ?? saved.current ?? theirs;
-    unsure.current = [];
+    unsure.current = []; followed.current = null;
     saved.current = theirs; version.current = loaded.version; conflict.current = false;
     remember(target, theirs, loaded.version, loaded.saved_at);
     // Rendered right away, so the next save can never send a board without these edits.
@@ -179,9 +192,10 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
         try {
           const result = await write({ slot: target, snapshot: board, overwrite: true, baseVersion: version.current });
           if (activeSlot.current !== target) return;
-          saved.current = board; version.current = result.version; failures.current = 0; unsure.current = [];
+          lastStep.current = saved.current && result.version === version.current + 1 ? { version: result.version, from: saved.current, to: board } : null;
+          saved.current = board; version.current = result.version; followed.current = null; failures.current = 0; unsure.current = [];
           remember(target, board, result.version, result.saved_at);
-          hooks.current.onSaved?.();
+          hooks.current.onLive?.(liveMessage);
           setError("");
           if (!settle()) setStatus("saving"); // newer edits have their own timer
           return;
@@ -209,6 +223,51 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       busyUntil.current = Date.now() + BUSY_FOR_MS;
       await pullRemote(target);
     });
+  };
+  /** The newest changes for other screens, or null when they have to wait for the save. */
+  const liveMessage = () => {
+    const slot = activeSlot.current, base = version.current, step = lastStep.current;
+    if (slot === null || !saved.current || base === 0 || conflict.current) return null;
+    const live: Live = { format: BOARD_FORMAT, slot, base, patch: diffBoard(saved.current, latest.current) };
+    const pack = (value: Live) => JSON.stringify(lightPictures(value));
+    const full = step?.version === base ? pack({ ...live, prev: diffBoard(step.from, step.to) }) : pack(live);
+    const text = full.length > LIVE_LIMIT ? pack(live) : full;
+    return text.length > LIVE_LIMIT ? null : text;
+  };
+  /** Shows another tab's newest changes in this view-only one. They count as saved here: saving them is that tab's job. */
+  const follow = async (message: string) => {
+    const queued = incoming.current !== null;
+    incoming.current = message;
+    if (queued) return; // the one already waiting takes the newest
+    const behind = await exclusive(async () => {
+      const text = incoming.current!;
+      incoming.current = null;
+      const live = await fullPictures(JSON.parse(text)) as Live;
+      if (!hooks.current.viewing?.() || activeSlot.current !== live.slot || live.format !== BOARD_FORMAT || conflict.current || !saved.current || !clean()) return false;
+      if (live.base < version.current) return false;
+      let base = followed.current ?? saved.current, next: BoardState;
+      try {
+        if (live.base !== version.current) {
+          if (live.base !== version.current + 1 || !live.prev) return true;
+          base = patchBoard(base, live.prev);
+        }
+        next = patchBoard(base, live.patch);
+      } catch { return true; }
+      version.current = live.base; followed.current = base;
+      const before = saved.current;
+      busyUntil.current = Date.now() + BUSY_FOR_MS;
+      if (!sameBoard(before, next)) flushSync(() => merge.current(board => saved.current = mergeBoards(before, board, next)));
+      saved.current = latest.current;
+      return false;
+    });
+    if (behind) await pullLatest();
+  };
+  const adopt = () => {
+    const stored = followed.current;
+    followed.current = null;
+    if (!stored || sameBoard(stored, latest.current)) return;
+    saved.current = stored; setStatus("saving");
+    void sync();
   };
   /** Whether the slot has everything that is on screen. */
   const clean = () => {
@@ -242,6 +301,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     if (slot === null || conflict.current) return () => clearTimeout(keep);
     busyUntil.current = Date.now() + BUSY_FOR_MS;
     setStatus("saving");
+    hooks.current.onLive?.(liveMessage);
     unsavedSince.current ??= Date.now();
     const timer = setTimeout(() => { unsavedSince.current = null; void sync(); }, Math.max(0, Math.min(PAUSE_MS, unsavedSince.current + STEADY_MS - Date.now())));
     return () => { clearTimeout(keep); clearTimeout(timer); };
@@ -286,6 +346,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const flush = async () => { await turn.current; await queue.current.catch(() => {}); };
   const selectSlot = (target: number, board: BoardState, loadedVersion = 0, savedAt?: string | undefined) => {
     remember(target, board, loadedVersion, savedAt);
+    followed.current = null; lastStep.current = null;
     activeSlot.current = target;
     saved.current = board;
     version.current = loadedVersion;
@@ -312,5 +373,5 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     await sync();
     if (latest.current !== saved.current) throw new Error("Could not save your latest edits yet. Try again in a moment.");
   };
-  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow, pullLatest, clean };
+  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow, pullLatest, clean, follow, adopt };
 }

@@ -5,9 +5,10 @@
  * A tab asking to take over gets it at once when the editing tab has saved everything and nobody is typing there
  * (busy = false), or is gone. Otherwise the request waits: the editing tab stops, saves its last edits and yields.
  */
-export type TabInfo = { id: string; label: string; hidden: boolean; opened: number; seen: number };
+/** browser: tabs sharing it talk to each other directly; others go through the cloud. */
+export type TabInfo = { id: string; browser?: string | undefined; label: string; hidden: boolean; opened: number; seen: number };
 export type PresenceState = { tabs: TabInfo[]; editor: string; busy: boolean; want: string; wantAt: number };
-export type CheckIn = { id: string; label: string; hidden: boolean; opened: number; busy: boolean; action: "" | "take" | "yield" | "cancel" | "leave" };
+export type CheckIn = { id: string; browser?: string | undefined; label: string; hidden: boolean; opened: number; busy: boolean; action: "" | "take" | "yield" | "cancel" | "leave" };
 
 /** Tabs not heard from for this long are gone (hidden tabs only get about one timer a minute). */
 export const GONE_MS = 150_000;
@@ -15,6 +16,8 @@ export const GONE_MS = 150_000;
 export const SILENT_MS = 20_000;
 /** Longest a takeover waits. Later edits of the old tab are still merged in when they arrive. */
 export const WAIT_MS = 20_000;
+/** Longest live message, in characters; bigger changes (a new picture) arrive with the save instead. */
+export const LIVE_LIMIT = 100_000;
 /** A waiting tab asks every second; after this it has given up. */
 const ASKING_MS = 8_000;
 

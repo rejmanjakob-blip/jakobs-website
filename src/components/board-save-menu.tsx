@@ -17,11 +17,12 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snap
   const [message, setMessage] = useState("");
   const [where, setWhere] = useState<SaveLocation | null>(null);
   const [confirm, setConfirm] = useState<{ slot: number; action: "overwrite" | "load" } | null>(null);
-  const persistence = useBoardPersistence(snapshot, onRestore, onMerge, { viewing: () => presence?.canEdit() === false, onSaved: () => presence?.saved() });
+  const persistence = useBoardPersistence(snapshot, onRestore, onMerge, { viewing: () => presence?.canEdit() === false, onLive: message => presence?.publish(message) });
   // Handing editing to another tab saves here first; taking it loads that save first.
   const link = useRef(persistence);
   link.current = persistence;
-  useEffect(() => presence?.attach({ clean: () => link.current.clean(), saveNow: () => link.current.saveNow(), pullLatest: () => link.current.pullLatest() }), [presence]);
+  useEffect(() => presence?.attach({ clean: () => link.current.clean(), saveNow: () => link.current.saveNow(), pullLatest: () => link.current.pullLatest(),
+    follow: message => link.current.follow(message), adopt: () => link.current.adopt() }), [presence]);
   /** Copying over a slot changes shared saves: only the editing tab does that. */
   const mayEdit = () => { if (presence?.canEdit() !== false) return true; close(); presence.ask(); return false; };
   useEffect(() => { void saveLocation().then(setWhere, () => {}); }, []);

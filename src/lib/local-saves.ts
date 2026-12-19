@@ -152,7 +152,7 @@ async function decodePhotos(snapshot: unknown): Promise<unknown> {
 }
 
 /** A copy without the pictures the cloud already holds, so keeping a draft on this device stays small. */
-export const lightPictures = (board: BoardState) => mapSources(board, src => { const hash = hashOf.get(src); return hash && uploaded.has(hash) ? PHOTO_REF + hash : src; });
+export const lightPictures = (board: unknown) => mapSources(board, src => { const hash = hashOf.get(src); return hash && uploaded.has(hash) ? PHOTO_REF + hash : src; });
 export const fullPictures = (board: unknown) => decodePhotos(board);
 
 function cloudBackend(mirror: Backend | null, videos: Backend): Backend {

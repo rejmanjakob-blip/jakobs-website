@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { GONE_MS, checkInTab, emptyPresence, type CheckIn, type PresenceState } from "@/lib/presence-rules";
+import { GONE_MS, LIVE_LIMIT, checkInTab, emptyPresence, type CheckIn, type PresenceState } from "@/lib/presence-rules";
 import { BOARD_FORMAT, boardSchema, slotSchema } from "@/lib/board-state";
 
 /**
@@ -116,6 +116,22 @@ async function updatePresence(request: CheckIn) {
   throw new Error("Too many tabs checked in at once.");
 }
 
+// The editing tab's unsaved changes, for screens on other devices (what is in a message: use-board-persistence.ts).
+// Only a preview: the save slot stays the truth.
+const LIVE_KEY = "glow:live";
+const liveKey = z.string().max(60);
+export const cloudLivePush = createServerFn({ method: "POST" }).inputValidator(z.object({ key: liveKey, message: z.string().max(LIVE_LIMIT) })).handler(async ({ data }) => {
+  const { redis } = await server();
+  await redis(["SET", LIVE_KEY, JSON.stringify(data), "PX", 60_000]);
+});
+/** The newest message, or null when it is the one already seen. */
+export const cloudLivePull = createServerFn({ method: "POST" }).inputValidator(liveKey).handler(async ({ data: seen }) => {
+  const { redis } = await server();
+  const stored = await redis<string | null>(["GET", LIVE_KEY]);
+  const live = stored ? JSON.parse(stored) as { key: string; message: string } : null;
+  return live && live.key !== seen ? live : null;
+});
+
 /** A closing page takes itself out of the list, and gives up editing. */
 export const cloudLeave = createServerFn({ method: "POST" }).inputValidator(tabId).handler(async ({ data: id }) => {
   await updatePresence({ id, label: "", hidden: true, opened: 0, busy: false, action: "leave" });
@@ -123,7 +139,7 @@ export const cloudLeave = createServerFn({ method: "POST" }).inputValidator(tabI
 
 /** Checks a tab in (and asks for, hands over or gives up editing). Null when the cloud is not set up. */
 export const cloudPresence = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ id: tabId, label: z.string().max(60), hidden: z.boolean(), opened: z.number().int().min(0), busy: z.boolean(), action: z.enum(["", "take", "yield", "cancel"]) }))
+  .inputValidator(z.object({ id: tabId, browser: z.string().max(40).optional(), label: z.string().max(60), hidden: z.boolean(), opened: z.number().int().min(0), busy: z.boolean(), action: z.enum(["", "take", "yield", "cancel"]) }))
   .handler(async ({ data }) => {
     const state = await updatePresence(data);
     return state && { editor: state.editor, want: state.want, tabs: state.tabs };

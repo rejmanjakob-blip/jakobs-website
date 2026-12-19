@@ -6,11 +6,13 @@ import { createPresence, tabLabel, type SaveLink } from "@/lib/presence";
 import { checkInTab, emptyPresence, GONE_MS, SILENT_MS, WAIT_MS, type CheckIn } from "@/lib/presence-rules";
 
 // The real rules on a pretend cloud that answers after a moment.
-const cloud = vi.hoisted(() => ({ state: null as unknown, off: false, fail: false, calls: [] as string[] }));
+const cloud = vi.hoisted(() => ({ state: null as unknown, off: false, fail: false, calls: [] as string[], live: null as { key: string; message: string } | null, pulls: 0 }));
 vi.mock("@/lib/cloud-saves.functions", async () => {
   const rules = await import("@/lib/presence-rules");
   return {
     cloudLeave: async () => {},
+    cloudLivePush: async ({ data }: { data: { key: string; message: string } }) => { await new Promise(resolve => setTimeout(resolve, 100)); cloud.live = data; },
+    cloudLivePull: async ({ data }: { data: string }) => { await new Promise(resolve => setTimeout(resolve, 100)); cloud.pulls++; return cloud.live?.key === data ? null : cloud.live; },
     cloudPresence: async ({ data }: { data: CheckIn }) => {
       await new Promise(resolve => setTimeout(resolve, 100));
       cloud.calls.push(data.action);
@@ -65,11 +67,11 @@ describe("tabs", () => {
   let stops: (() => void)[] = [];
   const open = (link?: Partial<SaveLink>) => {
     const tab = createPresence();
-    tab.attach({ clean: () => true, saveNow: async () => {}, pullLatest: async () => {}, ...link });
+    tab.attach({ clean: () => true, saveNow: async () => {}, pullLatest: async () => {}, follow: async () => {}, adopt: () => {}, ...link });
     stops.push(tab.start());
     return tab;
   };
-  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("BroadcastChannel", undefined); Object.assign(cloud, { state: null, off: false, fail: false, calls: [] }); });
+  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("BroadcastChannel", undefined); Object.assign(cloud, { state: null, off: false, fail: false, calls: [], live: null, pulls: 0 }); });
   afterEach(() => { stops.forEach(stop => stop()); stops = []; cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   it("saves the old tab before it yields, and loads that save before the new tab edits", async () => {
@@ -104,6 +106,26 @@ describe("tabs", () => {
     expect([dirty, a.get().role, b.get().role]).toEqual([false, "viewer", "editor"]);
   });
 
+  it("shows edits on another device within a second, and looks rarely when nothing happens", async () => {
+    const a = open();
+    await pass(500);
+    // Without storage in the tests, every tab counts as another device.
+    const got: [string, number][] = [];
+    open({ follow: async message => { got.push([message, Date.now()]); } });
+    await pass(30_000);
+    for (let i = 0; i < 40; i++) {
+      const made = Date.now(), message = `edit ${i}`;
+      a.publish(() => message);
+      await pass(1000);
+      expect(got.at(-1)![0]).toBe(message);
+      expect(got.at(-1)![1] - made).toBeLessThan(1000);
+    }
+    await pass(400_000);
+    cloud.pulls = 0;
+    await pass(60_000);
+    expect(cloud.pulls).toBeLessThan(25);
+  });
+
   it("keeps trying to save before yielding", async () => {
     let failures = 2, dirty = true;
     const a = open({ clean: () => !dirty, saveNow: async () => { if (failures-- > 0) throw new Error("offline"); dirty = false; } });
@@ -111,8 +133,9 @@ describe("tabs", () => {
     const b = open();
     await pass(500);
     b.takeOver();
-    await pass(6000);
-    expect(a.get().role).toBe("handing");
+    for (let i = 0; i < 60 && a.get().role !== "handing"; i++) await pass(100);
+    await pass(500); // the first try has failed by now
+    expect([dirty, a.get().role, b.canEdit()]).toEqual([true, "handing", false]);
     await pass(6000);
     expect([dirty, a.get().role, b.get().role]).toEqual([false, "viewer", "editor"]);
   });
