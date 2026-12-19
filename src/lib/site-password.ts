@@ -2,39 +2,53 @@
  * Optional password gate for the deployed site, to keep bots and strangers out.
  * Set SITE_PASSWORD in the host's environment variables (e.g. Vercel → Settings → Environment Variables).
  *
- * Visitors see a small password page. The right password sets a long-lived, HttpOnly cookie holding an
- * HMAC of the password (never the password itself), so each browser only signs in once. Changing
- * SITE_PASSWORD signs every device out. When SITE_PASSWORD is not set (like on this computer), the site is open.
+ * The password is asked for on every page load, reloads included. The right password sets two HttpOnly cookies:
+ * - a pass that opens the page once: it expires after a minute and is cleared as the page is served;
+ * - a session that only lets the board already on screen reach its server functions (saving, loading).
+ *   It never opens a page, and is gone when the browser closes.
+ * Both hold an HMAC made with the password, never the password itself, so changing SITE_PASSWORD voids them.
+ * When SITE_PASSWORD is not set (like on this computer), the site is open.
  */
-const COOKIE = "glow_auth";
+const PASS = "glow_pass";
+const SESSION = "glow_session";
 const LOGIN_PATH = "/__login";
-const ONE_YEAR = 60 * 60 * 24 * 365;
+const SERVER_FN_PATH = "/_serverFn/";
+const PASS_SECONDS = 60;
 
-export async function passwordGate(request: Request): Promise<Response | null> {
+export async function withPassword(request: Request, open: () => Promise<Response>): Promise<Response> {
   const password = process.env["SITE_PASSWORD"];
-  if (!password) return null;
-  const token = await tokenFor(password);
+  if (!password) return open();
   const url = new URL(request.url);
+  const flags = `; Path=/; HttpOnly; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`;
 
   if (url.pathname === LOGIN_PATH && request.method === "POST") {
     const form = await request.formData().catch(() => null);
-    const given = String(form?.get("password") ?? "");
-    if (sameText(given, password)) {
-      const secure = url.protocol === "https:" ? "; Secure" : "";
-      return new Response(null, { status: 303, headers: {
-        Location: safeNext(String(form?.get("next") ?? "/")),
-        "Set-Cookie": `${COOKIE}=${token}; Path=/; Max-Age=${ONE_YEAR}; HttpOnly; SameSite=Lax${secure}`,
-      } });
+    const next = safeNext(String(form?.get("next") ?? "/"));
+    if (sameText(String(form?.get("password") ?? ""), password)) {
+      const expires = String(Date.now() + PASS_SECONDS * 1000);
+      const headers = new Headers({ Location: next, "cache-control": "no-store" });
+      headers.append("Set-Cookie", `${PASS}=${expires}.${await sign(password, `pass ${expires}`)}; Max-Age=${PASS_SECONDS}${flags}`);
+      headers.append("Set-Cookie", `${SESSION}=${await sign(password, "session")}${flags}`);
+      return new Response(null, { status: 303, headers });
     }
     // Slow down guessing.
     await new Promise(resolve => setTimeout(resolve, 800));
-    return loginPage(401, true, String(form?.get("next") ?? "/"));
+    return loginPage(401, true, next);
   }
 
-  if (sameText(readCookie(request, COOKIE), token)) {
-    return url.pathname === LOGIN_PATH ? new Response(null, { status: 303, headers: { Location: "/" } }) : null;
+  if (url.pathname.startsWith(SERVER_FN_PATH)) {
+    return sameText(readCookie(request, SESSION), await sign(password, "session")) ? open() : loginPage(401, false, "/");
   }
-  return loginPage(401, false, url.pathname + url.search);
+
+  const [expires = "", signature = ""] = readCookie(request, PASS).split(".");
+  if (!(Number(expires) > Date.now()) || !sameText(signature, await sign(password, `pass ${expires}`))) {
+    return loginPage(401, false, url.pathname + url.search);
+  }
+  const page = await open();
+  const headers = new Headers(page.headers);
+  headers.append("Set-Cookie", `${PASS}=; Max-Age=0${flags}`);
+  headers.set("cache-control", "no-store"); // a kept copy would open without the password
+  return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
 }
 
 function loginPage(status: number, wrong: boolean, next: string) {
@@ -71,9 +85,9 @@ function loginPage(status: number, wrong: boolean, next: string) {
   return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
 }
 
-async function tokenFor(password: string) {
+async function sign(password: string, message: string) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("glow-board-session-v1"));
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
   return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");
 }
 

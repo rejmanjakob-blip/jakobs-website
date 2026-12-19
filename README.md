@@ -25,8 +25,8 @@ edits save to the cloud and a backup copy is written to the git-ignored `saves/`
 
 ## Password
 
-Set `SITE_PASSWORD` in Vercel → Settings → Environment Variables and redeploy. The browser then asks for it
-before showing anything. Cloud saving refuses to run on the public site until a password is set.
+Set `SITE_PASSWORD` in Vercel → Settings → Environment Variables and redeploy. The site then asks for it
+every time it is opened or reloaded. A board that is already open keeps saving. Cloud saving refuses to run on the public site until a password is set.
 
 ## Built with
 
