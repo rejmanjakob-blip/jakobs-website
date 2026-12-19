@@ -79,6 +79,15 @@ it("keeps the phone's picture when another device adds a tab at the same moment"
   expect(stored().dashboards[0]!.photos.map(p => p.id)).toEqual(["phone"]);
 });
 
+it("saves while someone types without pausing, so other tabs follow along", async () => {
+  const writer = open(), reader = open();
+  await pass(3000);
+  for (let i = 1; i <= 100; i++) { edit(writer, onTab(0, () => ({ title: "x".repeat(i) }))); await pass(200); }
+  expect(cloud.writes).toBeGreaterThanOrEqual(3);
+  expect(cloud.writes).toBeLessThanOrEqual(6);
+  expect(reader.board.dashboards[0]!.title.length).toBeGreaterThan(20);
+});
+
 it("retries a failed save without needing another edit", async () => {
   const tab = open();
   await pass(3000);

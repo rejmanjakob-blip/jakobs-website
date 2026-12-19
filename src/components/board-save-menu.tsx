@@ -4,11 +4,12 @@ import { Save, Check, LoaderCircle, TriangleAlert, Cloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { listSaves, readSave, saveLocation, SlotTakenError, uploadFolderToCloud, type SaveLocation } from "@/lib/local-saves";
 import { useBoardPersistence } from "@/hooks/use-board-persistence";
+import type { PresenceStore } from "@/lib/presence";
 import type { BoardState, SaveSlot } from "@/lib/board-state";
 
 const SLOTS = Array.from({ length: 10 }, (_, i) => i + 1);
 
-export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: BoardState; onRestore: (state: BoardState) => void; onMerge?: (update: (state: BoardState) => BoardState) => void }) {
+export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snapshot: BoardState; presence?: PresenceStore; onRestore: (state: BoardState) => void; onMerge?: (update: (state: BoardState) => BoardState) => void }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [slots, setSlots] = useState<SaveSlot[]>([]);
@@ -16,7 +17,13 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
   const [message, setMessage] = useState("");
   const [where, setWhere] = useState<SaveLocation | null>(null);
   const [confirm, setConfirm] = useState<{ slot: number; action: "overwrite" | "load" } | null>(null);
-  const persistence = useBoardPersistence(snapshot, onRestore, onMerge);
+  const persistence = useBoardPersistence(snapshot, onRestore, onMerge, { viewing: () => presence?.canEdit() === false, onSaved: () => presence?.saved() });
+  // Handing editing to another tab saves here first; taking it loads that save first.
+  const link = useRef(persistence);
+  link.current = persistence;
+  useEffect(() => presence?.attach({ clean: () => link.current.clean(), saveNow: () => link.current.saveNow(), pullLatest: () => link.current.pullLatest() }), [presence]);
+  /** Copying over a slot changes shared saves: only the editing tab does that. */
+  const mayEdit = () => { if (presence?.canEdit() !== false) return true; close(); presence.ask(); return false; };
   useEffect(() => { void saveLocation().then(setWhere, () => {}); }, []);
   // Board content stays hidden until the saved board (or this device's copy of it) is on screen,
   // so the blank starting board never flashes up first (styles.css: html:not([data-board-ready])).
@@ -41,7 +48,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
     setOpen(true);
     void run(async () => { const [list, kind] = await Promise.all([listSaves(), saveLocation()]); setSlots(list); setWhere(kind); });
   };
-  const save = (slot: number, overwrite: boolean) => void run(async () => {
+  const save = (slot: number, overwrite: boolean) => mayEdit() && void run(async () => {
     await persistence.flush();
     try {
       const saved = await persistence.write({ slot, snapshot, overwrite });
@@ -61,7 +68,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge }: { snapshot: Boar
     persistence.selectSlot(slot, restored.board, restored.version, restored.saved_at); onRestore(restored.board); close();
   });
   // First-time cloud setup on this computer: copy the saves folder into the empty cloud, then open the slot in use.
-  const upload = () => void run(async () => {
+  const upload = () => mayEdit() && void run(async () => {
     const count = await uploadFolderToCloud();
     setSlots(await listSaves());
     const target = persistence.slot ?? 1;

@@ -28,8 +28,14 @@ const POLL_MS = 15_000;
 const BUSY_POLL_MS = 4_000;
 const BUSY_FOR_MS = 120_000;
 const DRAFT_MS = 250;
+const PAUSE_MS = 700;
+const STEADY_MS = 4_000; // typing without a pause is still saved this often, so other tabs can follow
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000];
-export function useBoardPersistence(snapshot: BoardState, onRestore: (board: BoardState) => void, onMerge: (update: (board: BoardState) => BoardState) => void = () => {}) {
+export function useBoardPersistence(snapshot: BoardState, onRestore: (board: BoardState) => void, onMerge: (update: (board: BoardState) => BoardState) => void = () => {},
+  /** viewing: this tab is view only, so looking around (which tab is open) is not worth a save. onSaved: the slot has a new save. */
+  options: { viewing?: () => boolean; onSaved?: () => void } = {}) {
+  const hooks = useRef(options);
+  hooks.current = options;
   const [slot, setSlot] = useState<number | null>(null);
   const [status, setStatus] = useState<SaveStatus>("loading");
   const [error, setError] = useState("");
@@ -53,6 +59,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const failures = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busyUntil = useRef(0);
+  const unsavedSince = useRef<number | null>(null);
   /** Drafts of closed pages that were merged in here; removed from this device once the slot has them. */
   const recovered = useRef<string[]>([]);
   /** The cached board shown before the real save answered (null once reconciled, or if none was shown). */
@@ -168,11 +175,13 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       for (let attempt = 0; attempt < 6; attempt++) {
         board = latest.current;
         if (target === null || activeSlot.current !== target || conflict.current || board === saved.current) return;
+        if (hooks.current.viewing?.() && settle()) return;
         try {
           const result = await write({ slot: target, snapshot: board, overwrite: true, baseVersion: version.current });
           if (activeSlot.current !== target) return;
           saved.current = board; version.current = result.version; failures.current = 0; unsure.current = [];
           remember(target, board, result.version, result.saved_at);
+          hooks.current.onSaved?.();
           setError("");
           if (!settle()) setStatus("saving"); // newer edits have their own timer
           return;
@@ -190,6 +199,22 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       retry.current = setTimeout(() => void sync(), RETRY_MS[Math.min(failures.current++, RETRY_MS.length - 1)]);
     }
   });
+  /** Puts a newer save from another tab or device on screen, if there is one. */
+  const pullLatest = async () => {
+    const target = activeSlot.current;
+    if (target === null || conflict.current || (await slotVersion(target)) <= version.current) return;
+    await exclusive(async () => {
+      // A save of our own may have finished while waiting for the turn.
+      if (activeSlot.current !== target || conflict.current || (await slotVersion(target)) <= version.current) return;
+      busyUntil.current = Date.now() + BUSY_FOR_MS;
+      await pullRemote(target);
+    });
+  };
+  /** Whether the slot has everything that is on screen. */
+  const clean = () => {
+    const stored = activeSlot.current === null ? early.current?.board : saved.current;
+    return !stored || sameBoard(latest.current, stored);
+  };
   /** Keeps unsaved edits on this device, together with the saved board they were made on. */
   const draft = () => {
     const board = latest.current;
@@ -217,7 +242,8 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     if (slot === null || conflict.current) return () => clearTimeout(keep);
     busyUntil.current = Date.now() + BUSY_FOR_MS;
     setStatus("saving");
-    const timer = setTimeout(() => void sync(), 700);
+    unsavedSince.current ??= Date.now();
+    const timer = setTimeout(() => { unsavedSince.current = null; void sync(); }, Math.max(0, Math.min(PAUSE_MS, unsavedSince.current + STEADY_MS - Date.now())));
     return () => { clearTimeout(keep); clearTimeout(timer); };
   }, [snapshot, slot]);
 
@@ -240,12 +266,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       if (document.visibilityState !== "visible" || checking || target === null || conflict.current) return;
       checking = true; last = Date.now();
       try {
-        if ((await slotVersion(target)) > version.current) await exclusive(async () => {
-          // A save of our own may have finished while waiting for the turn.
-          if (activeSlot.current !== target || conflict.current || (await slotVersion(target)) <= version.current) return;
-          busyUntil.current = Date.now() + BUSY_FOR_MS;
-          await pullRemote(target);
-        });
+        await pullLatest();
       } catch { /* Offline or unavailable: keep working with what's on screen. */ }
       finally { checking = false; }
     };
@@ -291,5 +312,5 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     await sync();
     if (latest.current !== saved.current) throw new Error("Could not save your latest edits yet. Try again in a moment.");
   };
-  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow };
+  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow, pullLatest, clean };
 }

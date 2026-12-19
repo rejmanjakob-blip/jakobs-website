@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { GONE_MS, checkInTab, emptyPresence, type CheckIn, type PresenceState } from "@/lib/presence-rules";
 import { BOARD_FORMAT, boardSchema, slotSchema } from "@/lib/board-state";
 
 /**
@@ -94,24 +95,36 @@ export const cloudGetPhotos = createServerFn({ method: "POST" }).inputValidator(
   return fits.map(fit => fit ? found.shift() ?? null : "");
 });
 
-// Live count: each open board checks in with a random id; ids not heard from for HERE_MS drop out.
-const HERE_MS = 150_000;
-const HERE_SCRIPT = `
-redis.call('ZADD', KEYS[1], ARGV[1], ARGV[3])
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[2])
-redis.call('PEXPIRE', KEYS[1], ARGV[4])
-return redis.call('ZCARD', KEYS[1])`;
+// Open tabs and the one that may edit (rules: presence-rules.ts), kept as one JSON value. Written only if nobody
+// changed it in between, so two tabs can never both be handed the board.
+const PRESENCE_KEY = "glow:presence";
+const SWAP_SCRIPT = `
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+return 1`;
+const tabId = z.string().regex(/^[0-9a-f]{32}$/);
 
-/** A closing page takes itself out of the count. */
-export const cloudLeave = createServerFn({ method: "POST" }).inputValidator(z.string().regex(/^[0-9a-f]{32}$/)).handler(async ({ data: id }) => {
-  const mod = await server().catch(() => null);
-  if (mod) await mod.redis(["ZREM", "glow:here", id]);
-});
-
-/** Checks a board in and returns how many are open now, or null when the cloud is not set up. */
-export const cloudHere = createServerFn({ method: "POST" }).inputValidator(z.string().regex(/^[0-9a-f]{32}$/)).handler(async ({ data: id }) => {
+async function updatePresence(request: CheckIn) {
   const mod = await server().catch(() => null);
   if (!mod) return null;
-  const now = Date.now();
-  return mod.redis<number>(["EVAL", HERE_SCRIPT, 1, "glow:here", now, now - HERE_MS, id, HERE_MS]);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const stored = (await mod.redis<string | null>(["GET", PRESENCE_KEY])) ?? "";
+    const state = checkInTab(stored ? JSON.parse(stored) as PresenceState : emptyPresence(), request, Date.now());
+    if (await mod.redis<number>(["EVAL", SWAP_SCRIPT, 1, PRESENCE_KEY, stored, JSON.stringify(state), GONE_MS])) return state;
+    await new Promise(resolve => setTimeout(resolve, Math.random() * 40 * (attempt + 1)));
+  }
+  throw new Error("Too many tabs checked in at once.");
+}
+
+/** A closing page takes itself out of the list, and gives up editing. */
+export const cloudLeave = createServerFn({ method: "POST" }).inputValidator(tabId).handler(async ({ data: id }) => {
+  await updatePresence({ id, label: "", hidden: true, opened: 0, busy: false, action: "leave" });
 });
+
+/** Checks a tab in (and asks for, hands over or gives up editing). Null when the cloud is not set up. */
+export const cloudPresence = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: tabId, label: z.string().max(60), hidden: z.boolean(), opened: z.number().int().min(0), busy: z.boolean(), action: z.enum(["", "take", "yield", "cancel"]) }))
+  .handler(async ({ data }) => {
+    const state = await updatePresence(data);
+    return state && { editor: state.editor, want: state.want, tabs: state.tabs };
+  });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,9 @@ import type { ViewState } from "@/lib/board-state";
 
 const clampZoom = (z: number) => Math.max(0.25, Math.min(3, z));
 const INTERACTIVE = "button, input, textarea, a, .background-photo, .bar-graph, .floating-box, .glow-box, [contenteditable]";
+
+/** False in a view-only tab: panning and zooming still work there, but are only shown, not saved. */
+export const CanEditContext = createContext(true);
 
 type Point = { x: number; y: number };
 /** The view that puts a page point in the middle of the stage (the area under the top bar). */
@@ -23,7 +26,8 @@ export function DashboardView({ view: saved, onChange: save, anchor = null, onSh
   const [arrival, setArrival] = useState<ViewState | null>(null);
   const moved = useRef(false); // the user has moved the page since opening it
   const view = arrival ?? saved;
-  const onChange = (next: ViewState) => { moved.current = true; setArrival(null); save(next); };
+  const canEdit = useContext(CanEditContext);
+  const onChange = (next: ViewState) => { moved.current = true; if (!canEdit) return setArrival(next); setArrival(null); save(next); };
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;

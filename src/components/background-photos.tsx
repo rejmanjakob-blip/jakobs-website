@@ -13,16 +13,16 @@ export type Photo = { locked?: boolean | undefined; spin?: PhotoSpin | undefined
 export type Crop = { top: number; right: number; bottom: number; left: number };
 const NO_CROP: Crop = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export function useBackgroundPhotos(controlled?: { photos: Photo[]; onChange: (photos: Photo[]) => void; centered?: boolean; place?: () => { x: number; y: number } }) {
+export function useBackgroundPhotos(controlled?: { photos: Photo[]; /** Answers false when the change was refused (view-only tab). */ onChange: (photos: Photo[]) => void | boolean; centered?: boolean; place?: () => { x: number; y: number } }) {
   const [localPhotos, setLocalPhotos] = useState<Photo[]>([]);
   const photos = controlled?.photos ?? localPhotos;
   const latest = useRef(photos);
   latest.current = photos;
   const setPhotos = (update: (photos: Photo[]) => Photo[]) => {
     const next = update(latest.current);
-    latest.current = next;
-    if (controlled) controlled.onChange(next);
+    if (controlled) { if (controlled.onChange(next) === false) return; }
     else setLocalPhotos(next);
+    latest.current = next;
   };
   const [selected, select] = useState<string | null>(null);
   useEffect(() => {

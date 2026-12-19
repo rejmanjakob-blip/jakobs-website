@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { CircleHelp, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroundPhotos, useBiggestCircle } from "@/components/background-photos";
 import { BoardSaveMenu } from "@/components/board-save-menu";
-import { HereNow } from "@/components/here-now";
+import { HereNow, TakeoverPrompt } from "@/components/presence-bar";
+import { createPresence } from "@/lib/presence";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
 import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type BoardState, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
@@ -13,7 +14,7 @@ import { HomePhotoScene } from "@/components/home-photo-scene";
 import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertCalendar, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
 import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newCalendarBox, newLedgerBox, newLongCalendarBox, type TabPlace } from "@/components/ledger-box";
-import { DashboardView } from "@/components/dashboard-view";
+import { CanEditContext, DashboardView } from "@/components/dashboard-view";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
 import { GlitchMark } from "@/components/glitch-mark";
@@ -22,6 +23,17 @@ import horusEye from "@/assets/horus-eye.png";
 export function GlowBoard() {
   const [board, setBoard] = useState(initialBoard);
   const active = board.active;
+  // One tab edits at a time (lib/presence.ts). Every change a person makes goes through edit(); in a view-only tab
+  // it changes nothing and offers to take over. Loading, merging and switching tabs use setBoard directly.
+  const [presence] = useState(createPresence);
+  useEffect(() => presence.start(), [presence]);
+  const canEdit = useSyncExternalStore(presence.subscribe, presence.canEdit, presence.canEdit);
+  const edit = useCallback((update: (state: BoardState) => BoardState) => {
+    if (!presence.canEdit()) { presence.ask(); return false; }
+    setBoard(update);
+    presence.edited();
+    return true;
+  }, [presence]);
   // Undo history: keeps the 3 most recent board states; rapid changes (typing, dragging) within 500ms count as one action.
   const history = useRef<ReturnType<typeof initialBoard>[]>([]);
   const lastBoard = useRef(board);
@@ -52,10 +64,12 @@ export function GlowBoard() {
     setBoard(previous => { const next = update(previous); folded.current.add(next); return next; });
   };
   const undo = () => {
+    if (!presence.canEdit()) return presence.ask();
     const previous = history.current.pop();
     if (!previous) return;
     undoing.current = true; lastChange.current = 0;
     setBoard(previous);
+    presence.edited();
   };
   const undoRef = useRef(undo);
   undoRef.current = undo;
@@ -101,10 +115,10 @@ export function GlowBoard() {
   }, [runResets]);
   const [helpOpen, setHelpOpen] = useState(false);
   // One stable updater for every dashboard, so unchanged tabs can skip re-rendering.
-  const updateDashboard = useCallback((index: number, child: number | null, update: (state: DashboardState) => DashboardState) => setBoard(previous => ({
+  const updateDashboard = useCallback((index: number, child: number | null, update: (state: DashboardState) => DashboardState) => edit(previous => ({
     ...previous,
     dashboards: previous.dashboards.map((item, i) => i !== index ? item : child === null ? { ...item, ...update(item) } : { ...item, subTabs: item.subTabs.map((entry, j) => j === child ? update(entry) : entry) }),
-  })), []);
+  })), [edit]);
   const setActive = (active: number | null, activeSubtab: number | null = null) => setBoard(previous => ({ ...previous, active, activeSubtab }));
   const subtabPrompt = useSubtabPrompt(active !== null);
   const [hoveredParent, setHoveredParent] = useState<number | null>(null);
@@ -129,7 +143,7 @@ export function GlowBoard() {
   const deleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelDeleteHold = () => { if (deleteTimer.current) clearTimeout(deleteTimer.current); deleteTimer.current = null; };
   const tabDrag = useTabDrag((parent, child, target) => {
-    setBoard(previous => child === null ? reorderParent(previous, parent, target) : reorderSubtab(previous, parent, child, target));
+    if (!edit(previous => child === null ? reorderParent(previous, parent, target) : reorderSubtab(previous, parent, child, target))) return;
     setPinnedParent(child === null ? target : parent);
     setHoveredParent(null);
   }, () => { cancelDeleteHold(); cancelParentHold(); setHoveredParent(null); });
@@ -161,7 +175,12 @@ export function GlowBoard() {
   const jump = useMemo(() => ({ targets: places.targets, open: openPlace }), [places, openPlace]);
   const activeCode = active !== null && board.activeSubtab !== null ? board.dashboards[active]?.subTabs[board.activeSubtab]?.title.trim().toUpperCase() : undefined;
   const backTo = activeCode ? places.homes.get(activeCode) : undefined;
-  return <MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><JumpContext.Provider value={jump}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground">
+  return <CanEditContext.Provider value={canEdit}><MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><JumpContext.Provider value={jump}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground"
+    onClickCapture={event => {
+      // Ask before the file picker opens, not after a picture was chosen.
+      if (canEdit || !(event.target instanceof Element) || !event.target.closest(".pinned-inserts, .home-moon")) return;
+      event.preventDefault(); event.stopPropagation(); presence.ask();
+    }}>
     <nav aria-label="Dashboard tabs" className="board-navigation">
       <Button variant="outline" size="icon" aria-label="Home" title="Home" aria-pressed={active === null}
         className="glow-button home-button h-6 w-7 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setActive(null)}><Moon strokeWidth={active === null ? 2 : 1.5} /></Button>
@@ -192,11 +211,11 @@ export function GlowBoard() {
               onPointerUp={cancelDeleteHold} onPointerLeave={cancelDeleteHold} onPointerCancel={cancelDeleteHold}
               onClick={() => { setActive(index, child); setHoveredParent(null); }}><span className="min-w-0 truncate">{subtab.title || "Title"}</span></Button>)}
             {active === index && (board.dashboards[index]?.subTabs.length ?? MAX_SUBTABS) < MAX_SUBTABS && <Button variant="outline" aria-label="Add sub tab" title={`Add sub tab (up to ${MAX_SUBTABS})`}
-              className="glow-button board-tab board-add h-auto min-h-6 px-1.5 py-0.5 text-[10px] font-normal" onClick={() => setBoard(addSubtab)}><Plus strokeWidth={1.5} /> sub tab</Button>}
+              className="glow-button board-tab board-add h-auto min-h-6 px-1.5 py-0.5 text-[10px] font-normal" onClick={() => edit(addSubtab)}><Plus strokeWidth={1.5} /> sub tab</Button>}
           </div>}
         </div>)}
         {titles.length < MAX_PARENTS && <Button variant="outline" aria-label="Add tab" title="Add tab" data-no-subtab-prompt
-          className="glow-button board-tab board-add h-6 w-6 p-[3px] bg-background text-foreground" onClick={() => setBoard(addParent)}><Plus strokeWidth={1.5} /></Button>}
+          className="glow-button board-tab board-add h-6 w-6 p-[3px] bg-background text-foreground" onClick={() => edit(addParent)}><Plus strokeWidth={1.5} /></Button>}
       </div>
       <Button variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo}
         className="glow-button ml-auto h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={undo}><Undo2 strokeWidth={1.5} /></Button>
@@ -206,17 +225,18 @@ export function GlowBoard() {
       <Button variant="outline" aria-label={allMuted ? "Allow video sound" : "Turn off all video sound"} aria-pressed={allMuted} title={allMuted ? "All sound is off: click to allow sound" : "Sound allowed: click to silence every video"}
         className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={toggleAllMuted}>
         {allMuted ? <VolumeX strokeWidth={1.5} /> : <Volume2 strokeWidth={1.5} />}</Button>
-      <HereNow />
-      <BoardSaveMenu snapshot={board} onRestore={restoreBoard} onMerge={mergeBoard} />
+      <HereNow presence={presence} />
+      <BoardSaveMenu presence={presence} snapshot={board} onRestore={restoreBoard} onMerge={mergeBoard} />
       <Button variant="outline" aria-label="How to use" title="How to use" aria-expanded={helpOpen} data-no-subtab-prompt
         className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHelpOpen(v => !v)}><CircleHelp strokeWidth={1.25} /></Button>
     </nav>
+    <TakeoverPrompt presence={presence} />
     {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     {subtabPrompt.open && <div ref={subtabPrompt.prompt} role="dialog" aria-modal="false" aria-labelledby="add-subtab-title" className="subtab-prompt glow-box">
       <p id="add-subtab-title">add sub tab?</p>
       <div className="flex justify-center gap-3">
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" disabled={(active === null ? MAX_SUBTABS : board.dashboards[active]?.subTabs.length ?? MAX_SUBTABS) >= MAX_SUBTABS}
-          onClick={() => { setBoard(addSubtab); subtabPrompt.close(); }}>Yes</Button>
+          onClick={() => { edit(addSubtab); subtabPrompt.close(); }}>Yes</Button>
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={subtabPrompt.close}>No</Button>
       </div>
       {(active === null ? 0 : board.dashboards[active]?.subTabs.length ?? 0) >= MAX_SUBTABS && <p className="text-[10px]">{MAX_SUBTABS} / {MAX_SUBTABS} subtabs</p>}
@@ -227,26 +247,26 @@ export function GlowBoard() {
       <div className="flex justify-center gap-3">
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" disabled={titles.length <= 1} onClick={() => {
           if (parentPrompt.stage === 1) return setParentPrompt({ ...parentPrompt, stage: 2 });
-          setBoard(previous => removeParent(previous, parentPrompt.index)); setPinnedParent(null); setParentPrompt(null);
+          edit(previous => removeParent(previous, parentPrompt.index)); setPinnedParent(null); setParentPrompt(null);
         }}>Yes</Button>
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => setParentPrompt(null)}>No</Button>
       </div>
       {titles.length <= 1 && <p className="text-[10px]">the last tab stays</p>}
       {parentPrompt.stage === 1 && parentPrompt.index === titles.length - 1 && titles.length < MAX_PARENTS &&
-        <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => { setBoard(addParent); setParentPrompt(null); }}>add a tab instead</Button>}
+        <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => { edit(addParent); setParentPrompt(null); }}>add a tab instead</Button>}
     </div>}
     {deletePrompt && <div data-no-subtab-prompt role="dialog" aria-modal="false" aria-labelledby="delete-subtab-title" className="subtab-prompt glow-box">
       <p id="delete-subtab-title">{deletePrompt.stage === 1 ? "delete sub tab?" : "are you sure?"}</p>
       <div className="flex justify-center gap-3">
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => {
           if (deletePrompt.stage === 1) return setDeletePrompt({ ...deletePrompt, stage: 2 });
-          setBoard(previous => removeSubtab(previous, deletePrompt.parent, deletePrompt.child)); setDeletePrompt(null);
+          edit(previous => removeSubtab(previous, deletePrompt.parent, deletePrompt.child)); setDeletePrompt(null);
         }}>Yes</Button>
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => setDeletePrompt(null)}>No</Button>
       </div>
     </div>}
     <main aria-label="Home" hidden={active !== null} className={active === null ? "relative isolate flex flex-1 items-center justify-center overflow-hidden p-6" : "hidden"}>
-      <HomeSection photos={board.homePhotos} view={board.homeView} domains={domains} setBoard={setBoard} onOpen={openDomain} />
+      <HomeSection photos={board.homePhotos} view={board.homeView} domains={domains} edit={edit} onOpen={openDomain} />
     </main>
     {board.dashboards.map((parent, index) => <div key={index} className={active === index ? "flex min-h-0 flex-1 flex-col" : "hidden"} hidden={active !== index}>
       <div role="tabpanel" id={`board-panel-${index}`} aria-labelledby={`board-tab-${index}`} hidden={board.activeSubtab !== null}
@@ -263,7 +283,7 @@ export function GlowBoard() {
     </button>}
     <HudRings />
     <GlitchMark />
-  </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider>;
+  </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider></CanEditContext.Provider>;
 }
 
 /** Returns the previous value while `key(value)` is unchanged, so memoized children and context readers can skip work. */
@@ -274,15 +294,18 @@ function useStable<T>(value: T, key: (value: T) => string = v => JSON.stringify(
   return kept.current.value;
 }
 
-type BoardSetter = React.Dispatch<React.SetStateAction<ReturnType<typeof initialBoard>>>;
+type BoardEdit = (update: (state: BoardState) => BoardState) => boolean;
 /** Home's pictures and domain rings: redrawn only when Home's own data changes, not on every edit elsewhere. */
-const HomeSection = memo(function HomeSection({ photos, view, domains, setBoard, onOpen }: {
+const HomeSection = memo(function HomeSection({ photos, view, domains, edit, onOpen }: {
   photos: ReturnType<typeof initialBoard>["homePhotos"]; view: ReturnType<typeof initialBoard>["homeView"];
-  domains: ReturnType<typeof domainProgress>; setBoard: BoardSetter; onOpen: (index: number) => void;
+  domains: ReturnType<typeof domainProgress>; edit: BoardEdit; onOpen: (index: number) => void;
 }) {
-  const homePhotos = useBackgroundPhotos({ photos, onChange: homePhotos => setBoard(previous => ({ ...previous, homePhotos })), centered: true });
+  const homePhotos = useBackgroundPhotos({ photos, onChange: homePhotos => edit(previous => ({ ...previous, homePhotos })), centered: true });
+  // In a view-only tab, looking around Home stays on this screen.
+  const canEdit = useContext(CanEditContext);
+  const [looking, setLooking] = useState<typeof view | null>(null);
   return <>
-    <HomePhotoScene editor={homePhotos} view={view} onViewChange={homeView => setBoard(previous => ({ ...previous, homeView }))} />
+    <HomePhotoScene editor={homePhotos} view={looking ?? view} onViewChange={homeView => { if (!canEdit) return setLooking(homeView); setLooking(null); edit(previous => ({ ...previous, homeView })); }} />
     {!homePhotos.selected && <DomainRings domains={domains} onOpen={onOpen} />}
   </>;
 });
@@ -292,7 +315,7 @@ type Item = MetricState & { text: string };
 /** Parent tabs whose ring pictures turn on their own, ring by ring. */
 const SPINNING_TABS = new Set(["rig", "money"]);
 
-type DashboardProps = { state: DashboardState | undefined; index: number; child: number | null; onUpdate: (index: number, child: number | null, update: (state: DashboardState) => DashboardState) => void; parentTitle?: string };
+type DashboardProps = { state: DashboardState | undefined; index: number; child: number | null; onUpdate: (index: number, child: number | null, update: (state: DashboardState) => DashboardState) => boolean; parentTitle?: string };
 const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, parentTitle }: DashboardProps) {
   const onChange = useCallback((update: (state: DashboardState) => DashboardState) => onUpdate(index, child, update), [onUpdate, index, child]);
   const current = state ?? EMPTY_DASHBOARD;
@@ -433,6 +456,7 @@ const HELP: [string, string][] = [
   ["Auto-uncheck", "Hover or tap a note or checkbox box and press the round ↻ on its top-right corner. Choose every day, every 7 days (pick the weekday) or every 30 days (pick the start date), and a time. A filled ↻ means a schedule is on."],
   ["Graphs", "Double tap the bottom axis to add a bar, triple tap to remove one. Double tap the side axis for fractions."],
   ["Saving", "Everything saves automatically. The save button shows the slot in use; click it to keep copies in other slots."],
+  ["One tab edits", "Only one open tab can edit at a time; its browser tab says ● EDITING and has a white icon. Other tabs are view only and follow along. Try to change something in one and it asks to take over: the old tab saves its last edits first. The count in the top bar lists every open tab."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];
