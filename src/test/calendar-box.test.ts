@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardLines, isCalendar, newCalendarBox, newLongCalendarBox, nextDays, setCalendarDay } from "@/components/ledger-box";
+import { boardLines, calendarDays, isCalendar, newCalendarBox, newLongCalendarBox, nextDays, setCalendarDay } from "@/components/ledger-box";
 import { ledgerBoxSchema, type BoardState } from "@/lib/board-state";
 
 describe("calendar box", () => {
@@ -35,6 +35,11 @@ describe("8-day calendar", () => {
   });
   it("keeps its 8 days through a save", () => {
     expect(ledgerBoxSchema.parse(newLongCalendarBox([])).days).toBe(8);
+  });
+  it("still shows 8 days after an older page saved it without the day count", () => {
+    const { days: _days, ...stripped } = newLongCalendarBox([]);
+    expect(calendarDays(stripped)).toBe(8);
+    expect(calendarDays(newCalendarBox())).toBe(4);
   });
 });
 

@@ -16,6 +16,11 @@ export function isCalendar(box: Pick<LedgerBoxState, "calendar" | "rows">) {
   return box.calendar ?? (box.rows.length > 0 && box.rows.every(r => /^\d{4}-\d{2}-\d{2}$/.test(r.key)));
 }
 
+/** How many days a calendar shows. Pages from before 8-day calendars drop `days` when they save, but keep the label. */
+export function calendarDays(box: Pick<LedgerBoxState, "days" | "label">) {
+  return box.days ?? (box.label === LONG_LABEL ? 8 : 4);
+}
+
 /** Local calendar day as YYYY-MM-DD. */
 export function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -39,6 +44,7 @@ export function setCalendarDay(rows: LedgerBoxState["rows"], key: string, value:
 
 /** Text size and height of a calendar at text scale 1, in board pixels. */
 const CALENDAR_FONT = 10, CALENDAR_HEIGHT = 170;
+const LONG_LABEL = "Next 8 days";
 
 export function newCalendarBox(at?: { x: number; y: number }, maxWidth = Infinity): LedgerBoxState {
   const width = Math.round(Math.min(380, maxWidth));
@@ -47,8 +53,8 @@ export function newCalendarBox(at?: { x: number; y: number }, maxWidth = Infinit
 
 /** An 8-day calendar. With a 4-day one on the page it goes below it: same lane width, right edges in line, and a gap as tall as each calendar. */
 export function newLongCalendarBox(ledgers: LedgerBoxState[], at?: { x: number; y: number }, maxWidth = Infinity): LedgerBoxState {
-  const long = { label: "Next 8 days", days: 8 };
-  const short = ledgers.find(l => isCalendar(l) && (l.days ?? 4) === 4);
+  const long = { label: LONG_LABEL, days: 8 };
+  const short = ledgers.find(l => isCalendar(l) && calendarDays(l) === 4);
   if (!short) {
     const width = Math.round(Math.min(760, maxWidth));
     return { ...newCalendarBox(at), ...long, x: (at?.x ?? 400) - width / 2, width };
@@ -72,7 +78,7 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
     document.addEventListener("visibilitychange", tick); window.addEventListener("focus", tick);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
   }, []);
-  const days = nextDays(now, box.days);
+  const days = nextDays(now, calendarDays(box));
   const today = days[0]!.key;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const k = box.textScale ?? 1;
