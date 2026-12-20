@@ -459,7 +459,7 @@ const HELP: [string, string][] = [
   ["Graphs", "Double tap the bottom axis to add a bar, triple tap to remove one. Double tap the side axis for fractions."],
   ["Saving", "Everything saves automatically. The save button shows the slot in use; click it to keep copies in other slots."],
   ["One tab edits", "Only one open tab can edit at a time; its browser tab says ● EDITING and has a white icon. Other tabs are view only and follow along. Try to change something in one and it asks to take over: the old tab saves its last edits first. The count in the top bar lists every open tab."],
-  ["Clock", "The time on the top border is your local time, set by the US Navy's master clock. USNO shows when it is in sync."],
+  ["Clock", "The time on the top border is your local time, set by the US Navy's master clock."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];

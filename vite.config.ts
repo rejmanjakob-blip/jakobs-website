@@ -30,7 +30,8 @@ export default defineConfig(async ({ command, mode }) => {
       dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core"],
     },
     // Saves are written constantly while you edit; watching them can crash the dev server on Windows (EBUSY).
-    server: { port: 8080, watch: { ignored: ["**/saves/**"] } },
+    // A build replaces .output; on Windows a watcher on the deleted folder then fires nonstop and eats 1.5 cores.
+    server: { port: 8080, watch: { ignored: ["**/saves/**", "**/.output/**"] } },
   };
 });
 
