@@ -1,5 +1,5 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { CircleHelp, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
+import { CircleHelp, ListChecks, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroundPhotos, useBiggestCircle } from "@/components/background-photos";
@@ -19,6 +19,7 @@ import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
 import { BorderClock } from "@/components/border-clock";
 import { GlitchMark } from "@/components/glitch-mark";
+import { UpNext } from "@/components/up-next";
 import horusEye from "@/assets/horus-eye.png";
 
 export function GlowBoard() {
@@ -35,6 +36,15 @@ export function GlowBoard() {
     presence.edited();
     return true;
   }, [presence]);
+  // Pages are built when first opened and then kept, so a phone never holds every tab's boxes and pictures at once.
+  // Home is on screen for a moment before the save arrives; that does not count as opening it.
+  const loaded = useRef(false);
+  const opened = useRef(new Set<string>());
+  const pageKey = (parent: number, child: number | null) => {
+    const tab = board.dashboards[parent], sub = child === null ? null : tab?.subTabs[child];
+    return `${tab?.id ?? parent}/${child === null ? "" : sub?.id ?? child}`;
+  };
+  const showPage = (key: string, open: boolean) => { if (open && (loaded.current || key !== "home")) opened.current.add(key); return open || opened.current.has(key); };
   // Undo history: keeps the 3 most recent board states; rapid changes (typing, dragging) within 500ms count as one action.
   const history = useRef<ReturnType<typeof initialBoard>[]>([]);
   const lastBoard = useRef(board);
@@ -57,6 +67,7 @@ export function GlowBoard() {
   }, [board]);
   // Loading saved data is not an undoable action: start fresh history so undo never returns to the blank start board.
   const restoreBoard = (restored: ReturnType<typeof initialBoard>) => {
+    loaded.current = true;
     history.current = []; undoing.current = true; lastChange.current = 0; setCanUndo(false);
     setBoard(restored);
   };
@@ -116,6 +127,8 @@ export function GlowBoard() {
     return () => { window.clearInterval(timer); events.forEach(name => (name === "visibilitychange" ? document : window).removeEventListener(name, runResets)); };
   }, [runResets]);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [nextOpen, setNextOpen] = useState(false);
+  const closeNext = useCallback(() => setNextOpen(false), []);
   // One stable updater for every dashboard, so unchanged tabs can skip re-rendering.
   const updateDashboard = useCallback((index: number, child: number | null, update: (state: DashboardState) => DashboardState) => edit(previous => ({
     ...previous,
@@ -220,8 +233,10 @@ export function GlowBoard() {
         {titles.length < MAX_PARENTS && <Button variant="outline" aria-label="Add tab" title="Add tab" data-no-subtab-prompt
           className="glow-button board-tab board-add h-6 w-6 p-[3px] bg-background text-foreground" onClick={() => edit(addParent)}><Plus strokeWidth={1.5} /></Button>}
       </div>
+      <Button variant="outline" aria-label="Up next" title="Up next: the open tasks of every tab" aria-expanded={nextOpen} data-up-next data-no-subtab-prompt
+        className="glow-button ml-auto h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => { setHelpOpen(false); setNextOpen(v => !v); }}><ListChecks strokeWidth={1.5} /></Button>
       <Button variant="outline" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo}
-        className="glow-button ml-auto h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={undo}><Undo2 strokeWidth={1.5} /></Button>
+        className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={undo}><Undo2 strokeWidth={1.5} /></Button>
       <Button variant="outline" aria-label={hideMedia ? "Show pictures and videos" : "Hide pictures and videos"} aria-pressed={hideMedia} title={hideMedia ? "Show media" : "Hide media"}
         className="glow-button -mr-1 h-6 w-8 shrink-0 p-0.5 [&_svg]:size-auto bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHideMedia(v => !v)}>
         <HorusEye closed={hideMedia} /></Button>
@@ -231,9 +246,10 @@ export function GlowBoard() {
       <HereNow presence={presence} />
       <BoardSaveMenu presence={presence} snapshot={board} onRestore={restoreBoard} onMerge={mergeBoard} />
       <Button variant="outline" aria-label="How to use" title="How to use" aria-expanded={helpOpen} data-no-subtab-prompt
-        className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHelpOpen(v => !v)}><CircleHelp strokeWidth={1.25} /></Button>
+        className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => { setNextOpen(false); setHelpOpen(v => !v); }}><CircleHelp strokeWidth={1.25} /></Button>
     </nav>
     <TakeoverPrompt presence={presence} />
+    {nextOpen && <UpNext board={board} edit={edit} onClose={closeNext} onOpen={(parent, child) => { setActive(parent, child); setNextOpen(false); }} />}
     {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
     {subtabPrompt.open && <div ref={subtabPrompt.prompt} role="dialog" aria-modal="false" aria-labelledby="add-subtab-title" className="subtab-prompt glow-box">
       <p id="add-subtab-title">add sub tab?</p>
@@ -269,16 +285,16 @@ export function GlowBoard() {
       </div>
     </div>}
     <main aria-label="Home" hidden={active !== null} className={active === null ? "relative isolate flex flex-1 items-center justify-center overflow-hidden p-6" : "hidden"}>
-      <HomeSection photos={board.homePhotos} view={board.homeView} domains={domains} edit={edit} onOpen={openDomain} />
+      {showPage("home", active === null) && <HomeSection photos={board.homePhotos} view={board.homeView} domains={domains} edit={edit} onOpen={openDomain} />}
     </main>
     {board.dashboards.map((parent, index) => <div key={index} className={active === index ? "flex min-h-0 flex-1 flex-col" : "hidden"} hidden={active !== index}>
       <div role="tabpanel" id={`board-panel-${index}`} aria-labelledby={`board-tab-${index}`} hidden={board.activeSubtab !== null}
         className={board.activeSubtab === null ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-        <Dashboard state={parent} index={index} child={null} onUpdate={updateDashboard} />
+        {showPage(pageKey(index, null), active === index && board.activeSubtab === null) && <Dashboard state={parent} index={index} child={null} onUpdate={updateDashboard} />}
       </div>
       {parent.subTabs.map((subtab, child) => <div key={child} role="tabpanel" id={`board-subpanel-${index}-${child}`} aria-label={`${parent.title || "Title"} - ${subtab.title || "Title"}`}
         hidden={board.activeSubtab !== child} className={board.activeSubtab === child ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-        <Dashboard state={subtab} parentTitle={parent.title || "Title"} index={index} child={child} onUpdate={updateDashboard} />
+        {showPage(pageKey(index, child), active === index && board.activeSubtab === child) && <Dashboard state={subtab} parentTitle={parent.title || "Title"} index={index} child={child} onUpdate={updateDashboard} />}
       </div>)}
     </div>)}
     {backTo && <button type="button" className="jump-back" aria-label={`Back to ${board.dashboards[backTo.parent]?.title || "the summary"}`} title="Back to the scoreboard" onClick={() => openPlace(backTo)}>
@@ -455,6 +471,9 @@ const HELP: [string, string][] = [
   ["Dashboard boxes", "The last insert button adds a dashboard box: a title plus lines with their own code (A1.1) and amount ($150/m) fields. Tap the dot on a line to highlight it, + line adds one, × removes one; amounts are totalled at the bottom."],
   ["Titles", "Hover a note or dashboard box and press the small lines button on its top-left corner to center its title (press again to align left)."],
   ["Checklists", "In a note or a calendar day, tap a line 3 times to turn it into a checkbox. Enter adds the next one; Enter twice stops."],
+  ["Up next", "The checklist button in the top bar lists today's plans and the next open tasks of every tab. Tick one there and it is ticked in its note too; → goes to it."],
+  ["On a phone", "Tap a note or a calendar day to write in it full size; Done closes it. Tapping a checkbox still just ticks it."],
+  ["Updates", "When a newer version of the site is ready, an Update button appears in the top bar. Pages left in the background update on their own."],
   ["Progress", "Hold a progress bar for 4 seconds to switch between a bar and checkboxes."],
   ["Auto-uncheck", "Hover or tap a note or checkbox box and press the round ↻ on its top-right corner. Choose every day, every 7 days (pick the weekday) or every 30 days (pick the start date), and a time. A filled ↻ means a schedule is on."],
   ["Graphs", "Double tap the bottom axis to add a bar, triple tap to remove one. Double tap the side axis for fractions."],

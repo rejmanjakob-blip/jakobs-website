@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { listSaves, readSave, saveLocation, SlotTakenError, uploadFolderToCloud, type SaveLocation } from "@/lib/local-saves";
 import { useBoardPersistence } from "@/hooks/use-board-persistence";
 import type { PresenceStore } from "@/lib/presence";
+import { useSiteUpdate } from "@/lib/site-update";
 import { openOnStart, type BoardState, type SaveSlot } from "@/lib/board-state";
 
 const SLOTS = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -21,6 +22,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snap
   // Handing editing to another tab saves here first; taking it loads that save first.
   const link = useRef(persistence);
   link.current = persistence;
+  const newer = useSiteUpdate(() => link.current.clean());
   useEffect(() => presence?.attach({ clean: () => link.current.clean(), saveNow: () => link.current.saveNow(), pullLatest: () => link.current.pullLatest(),
     follow: message => link.current.follow(message), adopt: () => link.current.adopt() }), [presence]);
   /** Copying over a slot changes shared saves: only the editing tab does that. */
@@ -49,6 +51,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snap
     setOpen(true);
     void run(async () => { const [list, kind] = await Promise.all([listSaves(), saveLocation()]); setSlots(list); setWhere(kind); });
   };
+  const update = () => void run(async () => { if (!persistence.clean()) await persistence.saveNow(); window.location.reload(); });
   const save = (slot: number, overwrite: boolean) => mayEdit() && void run(async () => {
     await persistence.flush();
     try {
@@ -81,7 +84,8 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snap
   const { status, slot: activeSlot } = persistence;
   const label = status === "loading" ? "Opening…" : status === "saving" ? "Saving…" : status === "error" ? "Not saved" : status === "conflict" ? "Changed elsewhere" : activeSlot ? `Saved · slot ${activeSlot}` : "Saved";
 
-  return <div ref={root} className="board-save" data-ready={hydrated}>
+  return <div ref={root} className="board-save flex gap-2" data-ready={hydrated}>
+    {newer && <Button variant="outline" className="glow-button h-6 px-1.5 text-[11px] font-semibold" disabled={busy} title="A newer version of the site is ready. Your edits are saved first." onClick={update}>Update</Button>}
     <Button variant="outline" className="glow-button save-button h-6 gap-1 px-1.5 text-[11px] font-normal" aria-label={`Save slots (${label})`} aria-expanded={open} aria-controls="save-slots"
       title="Your board saves automatically. Click to see save slots." onClick={toggle} data-status={status}>
       {busy || status === "saving" || status === "loading" ? <LoaderCircle className="animate-spin" /> : status === "error" || status === "conflict" ? <TriangleAlert /> : where === "cloud" ? <Cloud /> : <Save />}

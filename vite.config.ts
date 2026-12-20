@@ -11,6 +11,8 @@ export default defineConfig(async ({ command, mode }) => {
   // Make .env / .env.local values (like the cloud storage keys) visible to server code on this computer.
   // Values already set in the real environment win.
   for (const [key, value] of Object.entries(loadEnv(mode, process.cwd(), ""))) process.env[key] ??= value;
+  // Open pages compare this with /version.json to notice a newer version (src/lib/site-update.ts). Off while developing.
+  const build = command === "build" ? process.env["VERCEL_GIT_COMMIT_SHA"] || Date.now().toString(36) : "";
   const plugins: PluginOption[] = [
     tailwindcss(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
@@ -20,11 +22,15 @@ export default defineConfig(async ({ command, mode }) => {
   if (command === "build") {
     // Nitro picks the right output for the host (Vercel, Node, ...) automatically.
     const { nitro } = await import("nitro/vite");
-    plugins.push(nitro());
+    plugins.push(nitro(), {
+      name: "site-version",
+      generateBundle() { if (this.environment.name === "client") this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build }) }); },
+    });
   }
   plugins.push(viteReact(), localSaves());
   return {
     plugins,
+    define: { __BUILD_ID__: JSON.stringify(build) },
     resolve: {
       alias: { "@": path.resolve(process.cwd(), "src") },
       dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core"],

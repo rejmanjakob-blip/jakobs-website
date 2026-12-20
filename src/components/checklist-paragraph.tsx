@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 
 const unchecked = "☐ ";
 const checked = "■ ";
@@ -26,7 +27,35 @@ export function checklistEnter(text: string, start: number, end: number, consecu
   return { text: text.slice(0, caret) + "\n" + unchecked + text.slice(Math.max(caret, end)), caret: caret + 3 };
 }
 
-export function ChecklistParagraph({ value, onChange, label, className, style, placeholder = "Write a paragraph…" }: { value: string; onChange: (value: string) => void; label: string; className: string; style?: React.CSSProperties; placeholder?: string }) {
+type Props = { value: string; onChange: (value: string) => void; label: string; className: string; style?: React.CSSProperties; placeholder?: string };
+const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+
+/**
+ * A note's text. On touch screens it is tiny at board zoom, so tapping it opens the same text full size at the top
+ * of the screen (like the dashboard boxes' edit bar); tapping a checkbox still only ticks it.
+ */
+export function ChecklistParagraph(props: Props) {
+  const [big, setBig] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
+  const enlarge = (at: number) => {
+    if (!window.matchMedia?.("(pointer: coarse)").matches) return;
+    // flushSync + focus inside the tap keeps the iPhone keyboard up while focus moves to the big field.
+    flushSync(() => setBig(true));
+    const field = sheet.current?.querySelector("textarea");
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(at, at);
+  };
+  return <>
+    <ChecklistField {...props} onWrite={enlarge} />
+    {big && createPortal(<div ref={sheet} data-no-subtab-prompt className="note-sheet glow-box" role="dialog" aria-label={`Edit ${props.label}`} onPointerDown={stop} onPointerUp={stop} onClick={stop}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setBig(false); }}>
+      <div><span>{props.label.replace(/ paragraph$/, "")}</span><button type="button" onPointerDown={event => event.preventDefault()} onClick={() => setBig(false)}>Done</button></div>
+      <ChecklistField {...props} label={`${props.label} full size`} className="" style={{}} />
+    </div>, document.body)}
+  </>;
+}
+
+function ChecklistField({ value, onChange, label, className, style, placeholder = "Write a paragraph…", onWrite }: Props & { onWrite?: (caret: number) => void }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const lastEnter = useRef(false);
@@ -79,7 +108,7 @@ export function ChecklistParagraph({ value, onChange, label, className, style, p
         taps.current = { line: line.start, times };
         if (times.length === 1 && element.selectionStart === element.selectionEnd && caret <= line.start + 1 && isChecklist(line.content)) {
           apply({ text: value.slice(0, line.start) + (line.content.startsWith(unchecked) ? checked : unchecked) + value.slice(line.start + 2), caret });
-        }
+        } else if (times.length === 1) onWrite?.(caret);
       }
     }}
     onKeyDown={event => {
