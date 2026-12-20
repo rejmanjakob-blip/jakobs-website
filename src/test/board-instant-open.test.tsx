@@ -53,7 +53,7 @@ describe("Opening from this device's copy", () => {
     const merge = vi.fn();
     const { rerender } = renderHook(({ board }) => useBoardPersistence(board, vi.fn(), merge), { initialProps: { board: initialBoard() } });
     await act(async () => {});
-    const edited = { ...shown, active: 2 };
+    const edited = { ...shown, active: 2, homeView: { zoom: 2, x: 0, y: 0 } };
     rerender({ board: edited });
     const theirs = { ...titled("Theirs") };
     await act(async () => { real.resolve({ board: theirs, version: 4 }); });

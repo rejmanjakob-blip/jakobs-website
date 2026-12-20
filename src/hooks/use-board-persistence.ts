@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { applyResets, BOARD_FORMAT, type BoardState } from "@/lib/board-state";
+import { applyResets, BOARD_FORMAT, onlyTabDiffers, openOnStart, type BoardState } from "@/lib/board-state";
 import { mergeBoards, sameBoard } from "@/lib/board-merge";
 import { diffBoard, patchBoard, type PatchStep } from "@/lib/board-patch";
 import { LIVE_LIMIT } from "@/lib/presence-rules";
@@ -40,7 +40,7 @@ const PAUSE_MS = 700;
 const STEADY_MS = 4_000; // typing without a pause is still saved this often, so other tabs can follow
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000];
 export function useBoardPersistence(snapshot: BoardState, onRestore: (board: BoardState) => void, onMerge: (update: (board: BoardState) => BoardState) => void = () => {},
-  /** viewing: this tab is view only, so looking around (which tab is open) is not worth a save. onLive: there is something new to show on other screens. */
+  /** viewing: this tab is view only. onLive: there is something new to show on other screens. */
   options: { viewing?: () => boolean; onLive?: (message: () => string | null) => void } = {}) {
   const hooks = useRef(options);
   hooks.current = options;
@@ -104,8 +104,8 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       return;
     }
     if (latest.current === early.current?.board || latest.current === shown.board) {
-      // Newer content, but the tab that is open here stays open.
-      applyLoaded(target, loaded, mergeBoards(shown.board, shown.board, loaded.board));
+      // Newer content and nothing touched here yet: still the start tab (or, without one, the tab on screen).
+      applyLoaded(target, loaded, openOnStart(mergeBoards(shown.board, shown.board, loaded.board)));
       return;
     }
     // Edited while a newer save was on its way: fold both together; autosave then stores the result.
@@ -122,8 +122,9 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     let shown: { board: BoardState; stamp: string } | null = null;
     const cached = readCachedBoard().then(copy => {
       if (cancelled || !copy || copy.slot !== target) return;
-      shown = { board: copy.board, stamp: copy.stamp };
-      const board = applyResets(copy.board, new Date()) ?? copy.board;
+      const start = openOnStart(copy.board);
+      shown = { board: start, stamp: copy.stamp };
+      const board = applyResets(start, new Date()) ?? start;
       early.current = { board, stamp: copy.stamp };
       latest.current = board; restore.current(board); setReady(true);
     });
@@ -131,7 +132,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     // The cached copy goes up first whenever it is ready first; the real save is applied after it either way.
     void cached.then(() => real).then(loaded => {
       if (cancelled) return;
-      if (shown) reconcile(target, shown, loaded); else applyLoaded(target, loaded);
+      if (shown) reconcile(target, shown, loaded); else applyLoaded(target, loaded, loaded ? openOnStart(loaded.board) : undefined);
       return recover(target, () => cancelled);
     }, () => {
       // Never autosave over a slot that could not be read; the person picks a slot instead.
@@ -188,7 +189,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
       for (let attempt = 0; attempt < 6; attempt++) {
         board = latest.current;
         if (target === null || activeSlot.current !== target || conflict.current || board === saved.current) return;
-        if (hooks.current.viewing?.() && settle()) return;
+        if (settle()) return; // only another tab was opened, or an edit was undone again
         try {
           const result = await write({ slot: target, snapshot: board, overwrite: true, baseVersion: version.current });
           if (activeSlot.current !== target) return;
@@ -297,6 +298,13 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   useEffect(() => {
     const board = latest.current;
     if (board === (slot === null ? early.current?.board : saved.current)) { if (slot !== null) setStatus(s => s === "saving" ? "saved" : s); return; }
+    const stored = slot === null ? early.current?.board : saved.current;
+    if (stored && onlyTabDiffers(board, stored)) {
+      // Opening another tab is not an edit. sync() still looks, in case an undone edit is being saved right now.
+      if (slot === null) return;
+      const timer = setTimeout(() => void sync(), PAUSE_MS);
+      return () => clearTimeout(timer);
+    }
     const keep = setTimeout(draft, DRAFT_MS);
     if (slot === null || conflict.current) return () => clearTimeout(keep);
     busyUntil.current = Date.now() + BUSY_FOR_MS;
@@ -338,7 +346,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
 
   // Warn before closing the page while a change has not been saved yet.
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if (activeSlot.current !== null && latest.current !== saved.current) event.preventDefault(); };
+    const warn = (event: BeforeUnloadEvent) => { if (activeSlot.current !== null && !clean()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);

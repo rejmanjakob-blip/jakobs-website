@@ -80,6 +80,14 @@ export const slotSchema = z.number().int().min(1).max(10);
 export function initialBoard(): BoardState {
   return { active: null, activeSubtab: null, homePhotos: [], homeView: { zoom: 1, x: 0, y: 0 }, dashboards: Array.from({ length: 10 }, () => ({ ...newDashboard(), subTabs: [] })) };
 }
+/** The site always opens on this tab (the user's choice); without a tab of this name, on the one open at the last save. */
+const START_TAB = "money";
+export function openOnStart(board: BoardState): BoardState {
+  const active = board.dashboards.findIndex(tab => tab.title.trim().toLowerCase() === START_TAB);
+  return active < 0 || (board.active === active && board.activeSubtab === null) ? board : { ...board, active, activeSubtab: null };
+}
+/** Only which tab is open differs. Boards are immutable, so untouched parts are the same objects. */
+export const onlyTabDiffers = (a: BoardState, b: BoardState) => a.dashboards === b.dashboards && a.homePhotos === b.homePhotos && a.homeView === b.homeView;
 export function newDashboard(): DashboardState {
   const items = [{ label: "metric 1", value: 0, text: "" }];
   const bars = Array.from({ length: 6 }, (_, i) => ({ id: uid(), label: `metric ${i + 2}`, value: 0, x: 24, y: 80 + i * 64, width: 220 }));

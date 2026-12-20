@@ -7,7 +7,7 @@ import { BoardSaveMenu } from "@/components/board-save-menu";
 import { HereNow, TakeoverPrompt } from "@/components/presence-bar";
 import { createPresence } from "@/lib/presence";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
-import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, type BoardState, type DashboardState } from "@/lib/board-state";
+import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, onlyTabDiffers, type BoardState, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
@@ -46,6 +46,7 @@ export function GlowBoard() {
     if (lastBoard.current === board) return;
     if (folded.current.has(board)) { /* Another device's edits arriving is not something to undo here. */ }
     else if (undoing.current) undoing.current = false;
+    else if (onlyTabDiffers(board, lastBoard.current)) { /* Opening a tab is not an edit; undo goes back to the tab that was edited. */ }
     else {
       const now = Date.now();
       if (now - lastChange.current > 500) history.current = [...history.current, lastBoard.current].slice(-3);

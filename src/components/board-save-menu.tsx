@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { listSaves, readSave, saveLocation, SlotTakenError, uploadFolderToCloud, type SaveLocation } from "@/lib/local-saves";
 import { useBoardPersistence } from "@/hooks/use-board-persistence";
 import type { PresenceStore } from "@/lib/presence";
-import type { BoardState, SaveSlot } from "@/lib/board-state";
+import { openOnStart, type BoardState, type SaveSlot } from "@/lib/board-state";
 
 const SLOTS = Array.from({ length: 10 }, (_, i) => i + 1);
 
@@ -66,7 +66,8 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snap
     await persistence.flush();
     const restored = await readSave(slot);
     if (!restored) throw new Error(`Slot ${slot} is empty.`);
-    persistence.selectSlot(slot, restored.board, restored.version, restored.saved_at); onRestore(restored.board); close();
+    const board = openOnStart(restored.board);
+    persistence.selectSlot(slot, board, restored.version, restored.saved_at); onRestore(board); close();
   });
   // First-time cloud setup on this computer: copy the saves folder into the empty cloud, then open the slot in use.
   const upload = () => mayEdit() && void run(async () => {

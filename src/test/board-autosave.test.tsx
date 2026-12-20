@@ -18,7 +18,7 @@ describe("Opened-slot autosave", () => {
     expect(api.read).toHaveBeenCalledWith(3);
     expect(restore).toHaveBeenCalledWith(saved);
     expect(result.current.slot).toBe(3);
-    const edited = { ...saved, active: 4 };
+    const edited = { ...saved, homeView: { zoom: 2, x: 0, y: 0 } };
     rerender({ board: edited });
     expect(result.current.status).toBe("saving");
     await act(async () => { vi.advanceTimersByTime(700); });

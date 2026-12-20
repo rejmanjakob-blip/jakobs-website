@@ -26,4 +26,5 @@ Vas Hermeticum: TanStack Start + React. Dev server `bun run dev` (port 8080), te
 
 - Decorative spins are plain CSS animations, always on and never throttled or scripted: the home moon sweep, the bottom HUD rings (some "breathe" via generated keyframes), and on the Rig and Money parent tabs only, the single biggest circle in the pictures, spinning in 4–7 seeded ring layers. Spinning is never saved, and saved `spin`/`spins` fields are dropped on load.
 - The deployed site asks for SITE_PASSWORD on every page load, reloads included (src/lib/site-password.ts); never remember a device.
+- The site always opens on the Money tab (openOnStart in board-state.ts). Which tab is open is per screen: switching tabs never saves and never uses an undo step.
 - There is no View/Edit mode; the board is always editable.
