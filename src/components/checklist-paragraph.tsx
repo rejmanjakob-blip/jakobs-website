@@ -26,7 +26,7 @@ export function checklistEnter(text: string, start: number, end: number, consecu
   return { text: text.slice(0, caret) + "\n" + unchecked + text.slice(Math.max(caret, end)), caret: caret + 3 };
 }
 
-export function ChecklistParagraph({ value, onChange, label, className, style }: { value: string; onChange: (value: string) => void; label: string; className: string; style?: React.CSSProperties }) {
+export function ChecklistParagraph({ value, onChange, label, className, style, placeholder = "Write a paragraph…" }: { value: string; onChange: (value: string) => void; label: string; className: string; style?: React.CSSProperties; placeholder?: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const lastEnter = useRef(false);
@@ -61,7 +61,7 @@ export function ChecklistParagraph({ value, onChange, label, className, style }:
     apply(change);
     return true;
   };
-  return <textarea ref={input} value={value} aria-label={label} placeholder="Write a paragraph…" className={className} style={style}
+  return <textarea ref={input} value={value} aria-label={label} placeholder={placeholder} className={className} style={style}
     onSelect={event => { caret.current = { text: event.currentTarget.value, at: event.currentTarget.selectionStart }; }}
     onChange={event => { caret.current = { text: event.target.value, at: event.target.selectionStart }; lastEnter.current = false; taps.current = null; onChange(event.target.value); }}
     onClick={event => {

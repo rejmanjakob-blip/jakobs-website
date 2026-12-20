@@ -17,6 +17,7 @@ import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newCalendarBox,
 import { CanEditContext, DashboardView } from "@/components/dashboard-view";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
+import { BorderClock } from "@/components/border-clock";
 import { GlitchMark } from "@/components/glitch-mark";
 import horusEye from "@/assets/horus-eye.png";
 
@@ -181,6 +182,7 @@ export function GlowBoard() {
       if (canEdit || !(event.target instanceof Element) || !event.target.closest(".pinned-inserts, .home-moon")) return;
       event.preventDefault(); event.stopPropagation(); presence.ask();
     }}>
+    <BorderClock />
     <nav aria-label="Dashboard tabs" className="board-navigation">
       <Button variant="outline" size="icon" aria-label="Home" title="Home" aria-pressed={active === null}
         className="glow-button home-button h-6 w-7 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setActive(null)}><Moon strokeWidth={active === null ? 2 : 1.5} /></Button>
@@ -451,12 +453,13 @@ const HELP: [string, string][] = [
   ["Links", "Type a web address (https://… or www.…) in a note or its title and a small link button appears under the note. Tap it to open the page in a new tab."],
   ["Dashboard boxes", "The last insert button adds a dashboard box: a title plus lines with their own code (A1.1) and amount ($150/m) fields. Tap the dot on a line to highlight it, + line adds one, × removes one; amounts are totalled at the bottom."],
   ["Titles", "Hover a note or dashboard box and press the small lines button on its top-left corner to center its title (press again to align left)."],
-  ["Checklists", "In a note, tap a line 3 times to turn it into a checkbox. Enter adds the next one; Enter twice stops."],
+  ["Checklists", "In a note or a calendar day, tap a line 3 times to turn it into a checkbox. Enter adds the next one; Enter twice stops."],
   ["Progress", "Hold a progress bar for 4 seconds to switch between a bar and checkboxes."],
   ["Auto-uncheck", "Hover or tap a note or checkbox box and press the round ↻ on its top-right corner. Choose every day, every 7 days (pick the weekday) or every 30 days (pick the start date), and a time. A filled ↻ means a schedule is on."],
   ["Graphs", "Double tap the bottom axis to add a bar, triple tap to remove one. Double tap the side axis for fractions."],
   ["Saving", "Everything saves automatically. The save button shows the slot in use; click it to keep copies in other slots."],
   ["One tab edits", "Only one open tab can edit at a time; its browser tab says ● EDITING and has a white icon. Other tabs are view only and follow along. Try to change something in one and it asks to take over: the old tab saves its last edits first. The count in the top bar lists every open tab."],
+  ["Clock", "The time on the top border is your local time, set by the US Navy's master clock. USNO shows when it is in sync."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];

@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { ChecklistParagraph } from "@/components/checklist-paragraph";
 import { Button } from "@/components/ui/button";
 import type { BoardState, LedgerBoxState } from "@/lib/board-state";
 
@@ -63,7 +64,7 @@ export function newLongCalendarBox(ledgers: LedgerBoxState[], at?: { x: number; 
   return { ...newCalendarBox(), ...long, x: short.x - short.width, y: short.y + 2 * CALENDAR_HEIGHT * k, width: short.width * 2, textScale: short.textScale };
 }
 
-/** Calendar box: today plus the following days (4 in all, or box.days), each with a line to type plans into. Rolls forward on its own each day. */
+/** Calendar box: today plus the following days (4 in all, or box.days), each with room for plans and checkboxes (tap a line 3 times, as in notes). Rolls forward on its own each day. */
 export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange }: {
   box: LedgerBoxState; n: number;
   gesture: Record<string, (e: React.PointerEvent<HTMLElement>) => void>;
@@ -88,8 +89,10 @@ export const CalendarBox = memo(function CalendarBox({ box, n, gesture, onChange
     style={{ left: box.x, top: box.y, width: box.width, fontSize: CALENDAR_FONT * k, height: CALENDAR_HEIGHT * k, gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }} {...gesture}>
     {days.map(day => <div key={day.key} className="calendar-lane" data-today={day.key === today ? "" : undefined}>
       <span className="calendar-day" title="Drag to move the calendar"><b className="calendar-number">{day.number}</b>{day.rest}</span>
-      <textarea className="calendar-plan" aria-label={`Plans for ${day.label}`} value={box.rows.find(r => r.key === day.key)?.value ?? ""}
-        onPointerDown={stop} onChange={e => onChange({ calendar: true, rows: setCalendarDay(latest.current.rows, day.key, e.target.value, today) })} />
+      <div className="contents" onPointerDown={stop}>
+        <ChecklistParagraph className="calendar-plan" label={`Plans for ${day.label}`} placeholder="" value={box.rows.find(r => r.key === day.key)?.value ?? ""}
+          onChange={text => onChange({ calendar: true, rows: setCalendarDay(latest.current.rows, day.key, text, today) })} />
+      </div>
     </div>)}
     <span className="outer-resize" aria-hidden="true" title="Drag to resize the calendar" />
   </div>;

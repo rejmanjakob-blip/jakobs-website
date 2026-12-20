@@ -321,7 +321,11 @@ html.is-dragging .floating-box, html.is-dragging .progress-title textarea, html.
 /* Same layout on phones as on laptops: the app fills exactly the visible screen, the top bar is one row
    that stays at the top (swipe it sideways when tabs don't fit), and zoom buttons sit above the home bar. */
 .board-shell { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: 100vh; height: var(--vv-height, 100dvh); }
-.board-navigation { flex-shrink: 0; padding-top: max(16px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+/* The time sits in the empty strip above the top bar; below a phone's notch the bar moves down to leave that strip. */
+.border-clock { position: absolute; z-index: 30; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 2px); text-align: center; white-space: nowrap; pointer-events: none;
+  font-size: 9px; line-height: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) { .border-clock { top: calc(env(safe-area-inset-top, 0px) + 5px); font-size: 11px; line-height: 14px; letter-spacing: 0.12em; } }
+.board-navigation { flex-shrink: 0; padding-top: calc(env(safe-area-inset-top, 0px) + 16px); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 .zoom-controls { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); }
 @media (max-width: 767px) {
   .board-navigation { gap: 5px; }
@@ -330,7 +334,7 @@ html.is-dragging .floating-box, html.is-dragging .progress-title textarea, html.
   .board-tab-parent { flex-shrink: 0; }
   .board-tabs .board-tab { white-space: nowrap; }
 }
-@media (min-width: 768px) { .board-navigation { padding-top: max(24px, env(safe-area-inset-top)); padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); } }
+@media (min-width: 768px) { .board-navigation { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); } }
 
 /* Phone tab reordering: a held tab lifts (grows and glows) to show it can now be dragged. */
 .board-tab[data-lifted] { transform: scale(1.12); box-shadow: 0 0 14px var(--foreground); z-index: 5; position: relative; transition: transform 120ms, box-shadow 120ms; }
