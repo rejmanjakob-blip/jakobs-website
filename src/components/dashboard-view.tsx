@@ -60,8 +60,19 @@ export function DashboardView({ view: saved, onChange: save, anchor = null, onSh
     if (!el || !stage.w) return;
     const pieces = [...el.querySelectorAll<HTMLElement>(".floating-box, .bar-graph, .background-photo")];
     const focus = sectionFocus(pieces.map(p => ({ x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight,
-      kind: p.matches(".calendar-box") ? "calendar" : p.matches(".background-photo") ? "picture" : "box" })), view, { w: stage.w, h: stage.h - navOffset() });
-    pieces.forEach((p, i) => p.toggleAttribute("data-in-focus", focus?.focused[i] === true));
+      kind: p.matches(".calendar-box") ? "calendar" : p.matches(".background-photo") ? "picture" : "box", turned: !/^(rotate\(0deg\))?$/.test(p.style.transform) })), view, { w: stage.w, h: stage.h - navOffset() });
+    pieces.forEach((p, i) => {
+      const lit = focus?.lit.get(i);
+      p.toggleAttribute("data-in-focus", lit !== undefined);
+      // A picture over several sections (the rings above A1 and A2) keeps only the looked-at part lit.
+      const partly = lit !== undefined && (lit.from > 0 || lit.to < 1);
+      if (partly) {
+        p.setAttribute("data-divided", "");
+        p.style.setProperty("--lit-from", `${lit.from > 0 ? lit.from * 100 : -5}%`);
+        p.style.setProperty("--lit-to", `${lit.to < 1 ? lit.to * 100 : 105}%`);
+      }
+      if (p.hasAttribute("data-divided")) p.style.setProperty("--side-light", String(partly ? focus!.light : 1));
+    });
     el.toggleAttribute("data-dimming", focus !== null);
     if (focus) el.style.setProperty("--others-light", String(focus.light));
   });

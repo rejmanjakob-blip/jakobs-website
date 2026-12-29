@@ -614,6 +614,13 @@ html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([d
 /* Zoomed in on one section (dashboard-view.tsx): the others fade to --others-light, two fifths at the least. A box being pointed at
    or typed in stays lit. Boxes darken so they stay solid; pictures fade instead, which costs nothing while their rings spin. */
 .board-fixed :is(.floating-box, .bar-graph) { transition: filter 350ms ease-out; }
-.board-fixed .background-photo { transition: opacity 350ms ease-out; }
+.board-fixed .background-photo { transition: opacity 350ms ease-out, --lit-from 350ms ease-out, --lit-to 350ms ease-out, --side-light 350ms ease-out; }
+/* A picture over several sections: only the part between --lit-from and --lit-to keeps its full light. */
+@property --lit-from { syntax: "<percentage>"; inherits: false; initial-value: -5%; }
+@property --lit-to { syntax: "<percentage>"; inherits: false; initial-value: 105%; }
+@property --side-light { syntax: "<number>"; inherits: false; initial-value: 1; }
+.background-photo[data-divided]:not(.is-selected) { --side: rgb(0 0 0 / var(--side-light));
+  -webkit-mask-image: linear-gradient(90deg, var(--side) calc(var(--lit-from) - 1.5%), #000 calc(var(--lit-from) + 1.5%) calc(var(--lit-to) - 1.5%), var(--side) calc(var(--lit-to) + 1.5%));
+  mask-image: linear-gradient(90deg, var(--side) calc(var(--lit-from) - 1.5%), #000 calc(var(--lit-from) + 1.5%) calc(var(--lit-to) - 1.5%), var(--side) calc(var(--lit-to) + 1.5%)); }
 [data-dimming] :is(.floating-box, .bar-graph):not([data-in-focus], :hover, :focus-within) { filter: brightness(var(--others-light)); }
 [data-dimming] .background-photo:not([data-in-focus], .is-selected, :focus-within) { opacity: var(--others-light); }
