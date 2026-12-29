@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { clearTries } from "@/lib/login-lock";
 import { withPassword } from "@/lib/site-password";
 
 const SITE = "https://board.test";
@@ -11,7 +12,17 @@ const signIn = (password: string, next = "/") => withPassword(
 const cookies = (response: Response) => response.headers.getSetCookie();
 const sent = (response: Response) => cookies(response).map(c => c.split(";")[0]).join("; ");
 
-beforeEach(() => { vi.stubEnv("SITE_PASSWORD", "test-only"); open.mockClear(); });
+const ask = async (answer?: string) => (await withPassword(
+  { url: `${SITE}/__login/ask`, method: answer === undefined ? "GET" : "POST", headers: { get: () => null }, formData: async () => new Map([["answer", answer]]) } as unknown as Request, open)).json();
+const failTen = () => Promise.all(Array.from({ length: 10 }, () => signIn("nope")));
+
+beforeEach(async () => {
+  for (const key of ["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL"]) vi.stubEnv(key, "");
+  vi.stubEnv("SITE_PASSWORD", "test-only");
+  vi.stubEnv("LOGIN_UNLOCK", JSON.stringify({ question: "Which colour?", answer: "The Blue" }));
+  await clearTries();
+  open.mockClear();
+});
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 test("the password opens the page once, then is asked for again", async () => {
@@ -57,4 +68,52 @@ test("wrong passwords, made-up cookies and a changed password are refused", asyn
 test("without a password set the site is open", async () => {
   vi.stubEnv("SITE_PASSWORD", "");
   expect((await visit("/")).status).toBe(200);
+});
+
+test("ten wrong passwords lock everyone out for a day, even with the right one", async () => {
+  // Sent at once, no more than ten are ever checked.
+  const answers = await Promise.all([...Array.from({ length: 14 }, () => signIn("nope")), signIn("test-only")]);
+  expect(answers.every(a => a.status === 401 || a.status === 429)).toBe(true);
+  const locked = await signIn("test-only");
+  expect(locked.status).toBe(429);
+  expect(cookies(locked)).toEqual([]);
+  expect(await (await visit("/")).text()).toContain("There will be judgement for your actions");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 23 * 3_600_000);
+  expect((await signIn("test-only")).status).toBe(429);
+  vi.setSystemTime(Date.now() + 1.1 * 3_600_000);
+  expect((await signIn("test-only")).status).toBe(303);
+});
+
+test("a right password starts the count over", async () => {
+  await Promise.all(Array.from({ length: 9 }, () => signIn("nope")));
+  expect(await (await visit("/")).text()).toContain("1 attempt left");
+  expect((await signIn("test-only")).status).toBe(303);
+  expect((await signIn("nope")).status).toBe(401);
+});
+
+test("a board already open keeps saving while the login is locked", async () => {
+  const session = sent(await signIn("test-only")).split("; ").find(c => c.startsWith("glow_session="))!;
+  await failTen();
+  expect((await visit("/_serverFn/x", session)).status).toBe(200);
+});
+
+test("the question is only there while locked, and its answer gives ten tries back", async () => {
+  expect(await ask()).toEqual({ open: true });
+  await failTen();
+  expect(await ask()).toEqual({ question: "Which colour?" });
+  expect(await ask("red")).toEqual({ ok: false, left: 4 });
+  expect(await ask("  the BLUE. ")).toEqual({ ok: true, left: 10 });
+  expect((await signIn("test-only")).status).toBe(303);
+});
+
+test("five wrong answers close the question until the lock ends", async () => {
+  await failTen();
+  await Promise.all(Array.from({ length: 5 }, () => ask("red")));
+  expect(await ask("the blue")).toEqual({ ok: false, left: 0 });
+  expect((await signIn("test-only")).status).toBe(429);
+});
+
+test("signing in never leads to another site", async () => {
+  for (const next of ["//evil.test", "/\\evil.test", "https://evil.test"]) expect((await signIn("test-only", next)).headers.get("location")).toBe("/");
 });
