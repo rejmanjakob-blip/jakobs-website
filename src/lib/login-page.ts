@@ -1,7 +1,9 @@
 /**
  * The page in front of the site: the password form, or, while the login is locked, a pair of eyes that watch the
  * visitor. Holding the locked page's button for HOLD_MS closes the eyes and asks the owner's question; the right
- * answer lights one mark per new try and brings the form back. Until then everything glitches like an old security camera. Plain HTML so none of the board's code is needed.
+ * answer lights one mark per new try and brings the form back. Until then everything glitches like an old security camera.
+ * Lightning splits the login page in two to reveal the locked screen, and strikes again as the halves slam shut:
+ * drawn like an anime hit, with one inverted freeze-frame, speed lines and hard jolts, all in under a second. Plain HTML so none of the board's code is needed.
  */
 import { MAX_TRIES } from "./login-lock";
 
@@ -113,14 +115,14 @@ const STYLE = `
   #eyes.angry { filter: drop-shadow(0 0 9px rgba(255,255,255,.9)) drop-shadow(0 0 38px rgba(255,255,255,.45)); }
   .turn { animation: turn 40s linear infinite; }
   #caption { margin: 0; max-width: 100%; text-align: center; font: 500 clamp(15px, 4vw, 20px)/1.5 Georgia, "Times New Roman", serif; letter-spacing: .12em;
-    animation: rise 2.4s 1.8s ease-out both; }
+    animation: rise .5s .6s ease-out both; }
   #static, #lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
   #static { opacity: .08; image-rendering: pixelated; mix-blend-mode: screen; }
   #lines { background: repeating-linear-gradient(rgba(0,0,0,.38) 0 1px, transparent 1px 3px); }
   #lines::after { content: ""; position: absolute; inset: 0 0 auto; height: 22vh; background: linear-gradient(transparent, rgba(255,255,255,.07), transparent); animation: roll 6.5s linear infinite; }
   #caption, #hold b, #time, #question, #mercy strong, #mercy p, #reply { text-shadow: 0 0 14px rgba(255,255,255,.4); }
   #reply { color: #fff; }
-  #door { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; animation: rise 1.6s 3s ease-out both; }
+  #door { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; animation: rise .4s .9s ease-out both; }
   #hold { position: relative; width: 100%; overflow: hidden; color: #fff; background: #000; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
   #hold span { position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: left; }
   #hold b { position: relative; font-weight: inherit; color: #fff; mix-blend-mode: difference; }
@@ -129,6 +131,11 @@ const STYLE = `
   #mercy strong { display: block; margin-bottom: 18px; font: 400 84px/1 Georgia, "Times New Roman", serif; font-variant-numeric: lining-nums tabular-nums; }
   #mercy .marks { gap: 14px; }
   #mercy p { margin: 18px 0 0; letter-spacing: .18em; text-transform: uppercase; font-size: 12px; }
+  .rip { position: fixed; inset: 0; z-index: 5; overflow: hidden; }
+  .half { position: absolute; inset: 0; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 12px rgba(255,255,255,.8)); will-change: transform; }
+  .piece { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: #000; }
+  /* Difference: white on the canvas inverts the page under it. */
+  .ink { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: difference; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
   @keyframes roll { from { transform: translateY(-22vh); } to { transform: translateY(100vh); } }
   @keyframes turn { to { transform: rotate(360deg); } }
@@ -143,7 +150,8 @@ function watch(lockedMs: number, holdMs: number, tries: number) {
   const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
   // The eyes: they open slowly, follow the pointer, blink now and then, and close as the button is held.
-  const started = performance.now(), until = Date.now() + lockedMs;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const started = performance.now() - (calm ? 0 : 3500), until = Date.now() + lockedMs;
   let open = 0, wide = 0, x = 0, y = 0, aimX = 0, aimY = 0, lastMove = -9e9, nextBlink = started + 7000, nextGlance = 0;
   let held = 0, holding = false, last = started, stage: "locked" | "asking" | "asked" | "forgiven" = "locked";
   addEventListener("pointermove", event => {
@@ -156,7 +164,7 @@ function watch(lockedMs: number, holdMs: number, tries: number) {
   // The glitch: constant static, and now and then a short, small tear that also garbles a few
   // letters. A little stronger as the button is held and when the eyes are angry. Black and white only. The static never flashes the screen.
   const screen = get("locked"), snow = get<HTMLCanvasElement>("static"), pen = snow.getContext("2d"), caption = get("caption");
-  const words = caption.textContent ?? "", calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const words = caption.textContent ?? "";
   let burstEnd = 0, nextBurst = started + 1500, nextFrame = 0, garbled = false;
   snow.width = 240; snow.height = 160;
   function glitch(now: number) {
@@ -222,6 +230,135 @@ function watch(lockedMs: number, holdMs: number, tries: number) {
   }
   requestAnimationFrame(draw);
 
+  // The hit: two copies of the login page, cut along a bolt, blown apart or slammed together. One clock drives it all.
+  type Point = [number, number];
+  /** A jagged path between two points: the middle of every stretch is pushed aside, less for each smaller stretch. */
+  function jag(from: Point, to: Point, push: number, steps: number): Point[] {
+    if (!steps) return [from, to];
+    const at = 0.35 + Math.random() * 0.3, side = Math.random() < 0.5 ? -1 : 1;
+    const middle: Point = [from[0] + (to[0] - from[0]) * at + side * push * (0.5 + Math.random() * 0.5), from[1] + (to[1] - from[1]) * at];
+    return [...jag(from, middle, push * 0.6, steps - 1), ...jag(middle, to, push * 0.6, steps - 1).slice(1)];
+  }
+  function hit(opening: boolean, reveal: () => void) {
+    const edge = jag([56 + Math.random() * 8, 0], [36 + Math.random() * 8, 100], 13, 4);
+    const forks = [2, 5, 7, 10, 12].map((at, i) => {
+      const from = edge[at]!, side = i % 2 ? 1 : -1;
+      return jag(from, [from[0] + side * (16 + Math.random() * 26), from[1] + 14 + Math.random() * 22], 5, 3);
+    });
+    const shards = Array.from({ length: 46 }, () => ({ from: edge[Math.random() * edge.length | 0]!, angle: Math.random() * 6.3, speed: 0.35 + Math.random() * 1.3, size: 5 + Math.random() ** 3 * 70, spin: (Math.random() - 0.5) * 50, thin: 0.2 + Math.random() * 0.5 }));
+
+    const rip = document.createElement("div");
+    rip.className = "rip";
+    rip.inert = true;
+    const sides = [0, 100].map(side => {
+      const half = document.createElement("div"), piece = document.createElement("div"), page = get("login").cloneNode(true) as HTMLElement;
+      half.className = "half"; piece.className = "piece";
+      piece.style.clipPath = `polygon(${[[side, 0], ...edge, [side, 100]].map(([x, y]) => `${x}% ${y}%`).join(",")})`;
+      page.hidden = false;
+      page.querySelectorAll("i").forEach(mark => mark.classList.toggle("lit", !opening));
+      page.querySelector(".small")!.textContent = `${opening ? 0 : tries} attempts left`;
+      for (const part of [page, ...page.querySelectorAll("[id]")]) part.removeAttribute("id");
+      piece.append(page); half.append(piece); rip.append(half);
+      return half;
+    });
+    const canvas = document.createElement("canvas"), ink = canvas.getContext("2d")!;
+    canvas.className = "ink";
+    const w = canvas.width = innerWidth, h = canvas.height = innerHeight, far = Math.hypot(w, h), unit = Math.min(1, w / 900) * 0.5 + 0.5;
+    rip.append(canvas);
+    document.body.append(rip);
+
+    /** A tapered, hard-edged bolt, inked like a drawing. */
+    const stroke = (points: Point[], thick: number, taper: boolean) => {
+      const width = points.map((_, i) => thick * (taper ? 1 - i / (points.length - 1) : 1) * (0.45 + Math.random() * 0.75));
+      ink.beginPath();
+      points.forEach(([x, y], i) => ink.lineTo(x / 100 * w - width[i]!, y / 100 * h));
+      for (let i = points.length - 1; i >= 0; i--) ink.lineTo(points[i]![0] / 100 * w + width[i]!, points[i]![1] / 100 * h);
+      ink.fill();
+    };
+    const bolt = (thick: number) => { stroke(edge, thick * unit, false); forks.forEach(fork => stroke(fork, thick * unit * 0.6, true)); };
+    /** Speed lines rushing out of the middle. */
+    const lines = (count: number, inner: number, fat: number) => {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * 6.284, spread = (0.003 + Math.random() ** 2 * 0.035) * fat, near = far * inner * (0.7 + Math.random() * 0.7);
+        ink.beginPath();
+        ink.moveTo(w / 2 + Math.cos(angle) * near, h / 2 + Math.sin(angle) * near);
+        for (const a of [angle - spread, angle + spread]) ink.lineTo(w / 2 + Math.cos(a) * far, h / 2 + Math.sin(a) * far);
+        ink.fill();
+      }
+    };
+    const debris = (ms: number) => {
+      const reach = far * 0.75 * (1 - Math.exp(-ms / 130)), shrink = Math.max(0, 1 - ms / 420);
+      for (const { from, angle, speed, size, spin, thin } of shards) {
+        ink.save();
+        ink.translate(from[0] / 100 * w + Math.cos(angle) * reach * speed, from[1] / 100 * h + Math.sin(angle) * reach * speed);
+        ink.rotate(angle + spin * ms / 1000);
+        ink.beginPath(); ink.moveTo(size * shrink * 1.6, 0); ink.lineTo(-size * shrink, size * shrink * thin); ink.lineTo(-size * shrink * 0.5, -size * shrink * thin); ink.fill();
+        ink.restore();
+      }
+    };
+    const ring = (ms: number) => {
+      const grown = 1 - Math.exp(-ms / 110), line = 46 * unit * (1 - ms / 260);
+      if (line <= 0) return;
+      ink.lineWidth = line; ink.beginPath(); ink.arc(w / 2, h / 2, far * 0.62 * grown, 0, 6.284); ink.stroke();
+    };
+    /** Hard jolts: a new place every other frame with nothing in between, dying away over `length`. */
+    const jolt = (ms: number, length: number, zoom: number) => {
+      const force = Math.max(0, 1 - ms / length) ** 1.4, throwBy = Math.max(44, Math.min(120, w * 0.085)) * force, way = () => (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.45);
+      return force ? `translate(${way() * throwBy}px, ${way() * throwBy * 0.8}px) rotate(${way() * 5 * force}deg) scale(${1 + zoom * force})` : "";
+    };
+    const place = (apart: number) => sides.forEach((half, i) => {
+      const side = i ? 1 : -1;
+      half.style.transform = apart ? `translate(${side * 120 * apart}%, ${side * 14 * apart}%) rotate(${side * 32 * apart}deg) scale(${1 + apart * 0.5})` : "";
+    });
+
+    // Milliseconds: the bolt lands, the picture freezes inverted, then in white on black, then everything lets go.
+    const land = opening ? 120 : 75, freeze = opening ? land + 35 : land, black = freeze + 70, go = black + 50, end = go + (opening ? 520 : 400);
+    return new Promise<void>(resolve => {
+      const start = performance.now();
+      let drawn = -1, shown = false;
+      const frame = (now: number) => {
+        const t = Math.max(0, now - start), free = t - go;
+        if (t >= end) { screen.style.transform = ""; rip.remove(); get("login").style.visibility = ""; return resolve(); }
+        if (!opening && t < land) place(1 - (t / land) ** 2);
+        if (!opening && t >= land) place(free > 0 && free < 110 ? 0.05 * Math.sin(free / 110 * Math.PI) : 0);
+        if (opening && free > 0) place(1 - Math.max(0, 1 - free / 150) ** 3);
+        if (!shown && t >= (opening ? go : freeze)) {
+          shown = true;
+          reveal();
+          if (!opening) get("login").style.visibility = "hidden"; // not seen through the gap while the halves bounce
+        }
+        const step = t / 33 | 0;
+        if (step !== drawn) {
+          drawn = step;
+          ink.clearRect(0, 0, w, h);
+          ink.fillStyle = ink.strokeStyle = "#fff";
+          rip.style.transform = "";
+          sides.forEach(half => { half.style.filter = free <= 0 && t >= land || t < land && opening || (!opening && free > 110) ? "none" : ""; });
+          if (t < land) { if (!opening) lines(60, 0.3, 0.7); }
+          else if (t < freeze) bolt(5);
+          else if (t < black) { // the one white frame
+            ink.fillRect(0, 0, w, h);
+            ink.fillStyle = "#000";
+            lines(120, 0.24, 1.5); bolt(30);
+            rip.style.transform = "scale(1.12) rotate(-2deg)";
+          } else if (free <= 0) {
+            lines(110, 0.2, 1.1); bolt(52);
+            rip.style.transform = "scale(1.25) rotate(3deg)";
+          } else {
+            if (free < 230) lines(90 - free / 4 | 0, 0.22 + free / 420, 1 - free / 330);
+            if (free < 130) bolt(44 * (1 - free / 130));
+            ring(free); debris(free);
+            if (opening) screen.style.transform = jolt(free, 480, 0.55);
+            else rip.style.transform = jolt(free, 360, 0.3);
+          }
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+  if (!calm) void hit(true, () => { wide = 1; burstEnd = performance.now() + 350; });
+
   function tick() {
     const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
     get("time").textContent = "Locked for " + [seconds / 3600, seconds / 60 % 60, seconds % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -274,18 +411,17 @@ function watch(lockedMs: number, holdMs: number, tries: number) {
     const mercy = get("mercy"), count = mercy.querySelector("strong")!;
     mercy.hidden = false;
     mercy.classList.add("rise");
-    await wait(700);
+    await wait(200);
     const marks = mercy.querySelectorAll("i");
     for (let i = 0; i < tries; i++) {
       marks[i]?.classList.add("lit");
       count.textContent = String(i + 1);
-      await wait(Math.max(190, 1400 / tries));
+      await wait(Math.max(90, 480 / tries));
     }
-    await wait(1500);
-    screen.hidden = snow.hidden = get("lines").hidden = true;
-    const login = get("login");
-    login.hidden = false;
-    login.classList.add("rise");
+    await wait(300);
+    const reveal = () => { screen.hidden = snow.hidden = get("lines").hidden = true; get("login").hidden = false; };
+    if (calm) reveal();
+    else await hit(false, reveal);
     get<HTMLInputElement>("password").focus();
   }
 }
