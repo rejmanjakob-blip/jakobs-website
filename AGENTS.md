@@ -31,3 +31,7 @@ Vas Hermeticum: TanStack Start + React. Dev server `bun run dev` (port 8080), te
 - The deployed site asks for SITE_PASSWORD on every page load, reloads included (src/lib/site-password.ts); never remember a device.
 - The site always opens on the Money tab (openOnStart in board-state.ts). Which tab is open is per screen: switching tabs never saves and never uses an undo step.
 - There is no View/Edit mode; the board is always editable.
+
+## Shortcuts
+
+- When the user's whole message is just "open" (any case or punctuation), open the live site, https://jakobs-website-sigma.vercel.app, in the built-in browser and show that pane on the right (`preview_start` with the url, then `show_pane` "preview"). If a tab already has it, bring that tab to the front without reloading, since a reload asks for the password again. No task list, no checks; reply in a few words. The user types the password.
