@@ -26,14 +26,14 @@ describe("Timer", () => {
     press("Resume"); pass(240_100);
     expect(screen.getByRole("status")).toHaveTextContent("Time is up");
     press(/Time is up/);
-    expect(screen.getByRole("textbox")).toHaveValue("5:00");
+    expect(screen.getByRole("textbox", { name: "Time" })).toHaveValue("5:00");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("starts a typed time with Enter and keeps counting through a reload", () => {
     const page = render(<BoardTimer />);
     press("Timer");
-    const field = screen.getByRole("textbox");
+    const field = screen.getByRole("textbox", { name: "Time" });
     fireEvent.change(field, { target: { value: "1:30" } }); fireEvent.keyDown(field, { key: "Enter" });
     pass(10_000); page.unmount(); pass(20_000);
     const again = render(<BoardTimer />);
@@ -41,5 +41,18 @@ describe("Timer", () => {
     again.unmount(); pass(90_000);
     render(<BoardTimer />);
     expect(screen.getByRole("status")).toHaveTextContent("Time is up");
+  });
+
+  it("shows its title beside the time and keeps it through a run, a reset and a reload", () => {
+    const page = render(<BoardTimer />);
+    press("Timer");
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Deep work" } });
+    press("5 minutes"); press("Start"); pass(60_010);
+    expect(screen.getByRole("button", { name: "Timer, 4:00 left, Deep work" })).toHaveTextContent("4:00Deep work");
+    pass(240_100);
+    press("Time is up, clear the timer, Deep work");
+    page.unmount();
+    render(<BoardTimer />);
+    expect(screen.getByRole("button", { name: "Timer, Deep work" })).toHaveTextContent("5:00Deep work");
   });
 });

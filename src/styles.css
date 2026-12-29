@@ -636,15 +636,18 @@ html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([d
 .timer-ring[data-running] .timer-ticks { animation: hud-spin 8s linear infinite; }
 .timer-label { display: flex; flex-direction: column; font-size: 10px; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
 .timer-left { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.timer-title { min-width: 0; max-width: clamp(120px, calc(100vw - 620px), 320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .timer-ring[data-done] { background: var(--foreground); color: var(--background); animation: timer-flash 1s steps(1, end) infinite; }
 @keyframes timer-flash { 50% { background: var(--background); color: var(--foreground); } }
 @media (prefers-reduced-motion: reduce) { .timer-ring[data-done] { animation: none; } }
 .timer-panel { position: absolute; left: 0; bottom: 48px; width: 232px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .timer-time { width: 100%; padding: 2px 0; font: inherit; font-size: 40px; font-weight: 600; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: var(--foreground); background: transparent; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline: none; }
 .timer-time:not(:read-only):focus { border-bottom-color: var(--foreground); }
+.timer-name { width: 100%; padding: 4px 0; font: inherit; font-size: 16px; text-align: center; color: var(--foreground); background: transparent; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline: none; }
+.timer-name:focus { border-bottom-color: var(--foreground); }
 .timer-presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .timer-presets button { height: 28px; font-size: 12px; font-variant-numeric: tabular-nums; background: var(--background); color: var(--foreground); border: 1px solid var(--foreground); cursor: pointer; }
 .timer-presets button:hover, .timer-presets button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 @media (pointer: coarse) { .timer-presets button { height: 40px; font-size: 14px; } }
 /* Phones: the spinning rings and zoom buttons fill the bottom row, so the timer sits just above them. */
-@media (max-width: 767px) { .board-timer { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 40px); } .jump-back { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px); } }
+@media (max-width: 767px) { .timer-title { max-width: calc(100vw - 150px); } .board-timer { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 40px); } .jump-back { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px); } }

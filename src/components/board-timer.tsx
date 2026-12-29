@@ -3,12 +3,13 @@ import { SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
 
 const KEY = "glow-board:timer";
-const MINUTE = 60_000, LONGEST = 24 * 60 * MINUTE;
+const MINUTE = 60_000, LONGEST = 24 * 60 * MINUTE, LONGEST_TITLE = 60;
 const PRESETS = [5, 15, 25, 45, 60];
 
 /** `end` is the moment a running timer is up; `left` is what remains of one that isn't running. */
-export type Timer = { length: number; end: number | null; left: number; done: boolean };
-const ready = (length: number): Timer => ({ length, end: null, left: length, done: false });
+type Count = { length: number; end: number | null; left: number; done: boolean };
+export type Timer = Count & { title: string };
+const ready = (length: number): Count => ({ length, end: null, left: length, done: false });
 
 /** "25" is minutes, "1:30" minutes and seconds, "1:00:00" hours too. Null when it isn't a time. */
 export function parseTime(text: string): number | null {
@@ -29,7 +30,7 @@ function stored(): Timer | null {
   try {
     const t = JSON.parse(localStorage.getItem(KEY) ?? "null") as Timer | null;
     const time = (n: unknown) => typeof n === "number" && n >= 0 && Number.isFinite(n);
-    return t && time(t.length) && t.length > 0 && t.length <= LONGEST && time(t.left) && (t.end === null || time(t.end)) ? { length: t.length, end: t.end, left: t.left, done: t.done === true } : null;
+    return t && time(t.length) && t.length > 0 && t.length <= LONGEST && time(t.left) && (t.end === null || time(t.end)) ? { length: t.length, end: t.end, left: t.left, done: t.done === true, title: typeof t.title === "string" ? t.title.slice(0, LONGEST_TITLE) : "" } : null;
   } catch { return null; }
 }
 
@@ -72,11 +73,14 @@ async function chime() {
 export function BoardTimer() {
   const { allMuted } = useContext(SoundContext);
   const muted = useRef(allMuted); muted.current = allMuted;
-  const [timer, setTimer] = useState<Timer>(() => ready(25 * MINUTE));
+  const [timer, setTimer] = useState<Timer>(() => ({ ...ready(25 * MINUTE), title: "" }));
+  const title = useRef(timer.title); title.current = timer.title;
   const [now, setNow] = useState(0);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null); // the time while it is being typed
-  const save = (next: Timer) => {
+  /** The title stays through starts, resets and new times, until it is changed itself. */
+  const save = (count: Count, name = title.current) => {
+    const next: Timer = { length: count.length, end: count.end, left: count.left, done: count.done, title: name };
     setNow(Date.now()); setTimer(next);
     try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* still runs for this visit */ }
   };
@@ -133,6 +137,7 @@ export function BoardTimer() {
     save({ ...from, end: Date.now() + from.left });
   };
   const pause = () => save({ length, end: null, left: Math.max(1, end! - Date.now()), done: false });
+  const name = timer.title.trim(), named = name ? `, ${name}` : "";
   const around = 2 * Math.PI * 40, part = left / length;
 
   return <div data-board-timer data-no-subtab-prompt className="board-timer">
@@ -144,6 +149,8 @@ export function BoardTimer() {
       <input aria-label="Time" title="25 is minutes, 1:30 is minutes and seconds" className="timer-time" autoComplete="off" readOnly={running} value={draft ?? text}
         onFocus={event => { if (!running) event.currentTarget.select(); }} onChange={event => setDraft(event.target.value)}
         onBlur={() => { const ms = typed(); if (ms) save(ready(ms)); }} onKeyDown={event => { if (event.key === "Enter" && !running) { start(); event.currentTarget.blur(); } }} />
+      <input aria-label="Title" placeholder="Title" className="timer-name" autoComplete="off" maxLength={LONGEST_TITLE} value={timer.title}
+        onChange={event => save(timer, event.target.value)} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="timer-presets" role="group" aria-label="Minutes">
         {PRESETS.map(minutes => <button key={minutes} type="button" aria-label={`${minutes} minutes`} aria-pressed={length === minutes * MINUTE} onClick={() => { setDraft(null); save(ready(minutes * MINUTE)); }}>{minutes}</button>)}
       </div>
@@ -153,7 +160,7 @@ export function BoardTimer() {
       </div>
     </div>}
     <button type="button" className="timer-ring" data-running={running || undefined} data-done={timer.done || undefined} aria-expanded={open} title={timer.done ? "Time is up: click to clear" : "Timer"}
-      aria-label={timer.done ? "Time is up, clear the timer" : running ? `Timer, ${text} left` : paused ? `Timer, paused at ${text}` : "Timer"}
+      aria-label={(timer.done ? "Time is up, clear the timer" : running ? `Timer, ${text} left` : paused ? `Timer, paused at ${text}` : "Timer") + named}
       onClick={() => { if (timer.done) save(ready(length)); else setOpen(value => !value); }}>
       <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor">
         <circle cx="50" cy="50" r="40" strokeWidth="2" opacity="0.3" />
@@ -162,7 +169,8 @@ export function BoardTimer() {
         <path d="M50 50V29" strokeWidth="4" transform={`rotate(${part * 360} 50 50)`} />
         <circle cx="50" cy="50" r="4" fill="currentColor" stroke="none" />
       </svg>
-      <span className="timer-label">{timer.done ? "Time's up" : running || paused ? <><span className="timer-left">{text}</span>{paused && <span>Paused</span>}</> : "Timer"}</span>
+      <span className="timer-label">{timer.done ? "Time's up" : running || paused || name ? <><span className="timer-left">{text}</span>{paused && <span>Paused</span>}</> : "Timer"}</span>
+      {name && <span className="timer-title">{name}</span>}
     </button>
     <span role="status" className="sr-only">{timer.done ? "Time is up" : ""}</span>
   </div>;
