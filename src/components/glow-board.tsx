@@ -17,6 +17,7 @@ import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newCalendarBox,
 import { CanEditContext, DashboardView } from "@/components/dashboard-view";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
+import { BoardTimer } from "@/components/board-timer";
 import { BorderClock } from "@/components/border-clock";
 import { GlitchMark } from "@/components/glitch-mark";
 import { UpNext } from "@/components/up-next";
@@ -240,7 +241,7 @@ export function GlowBoard() {
       <Button variant="outline" aria-label={hideMedia ? "Show pictures and videos" : "Hide pictures and videos"} aria-pressed={hideMedia} title={hideMedia ? "Show media" : "Hide media"}
         className="glow-button -mr-1 h-6 w-8 shrink-0 p-0.5 [&_svg]:size-auto bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => setHideMedia(v => !v)}>
         <HorusEye closed={hideMedia} /></Button>
-      <Button variant="outline" aria-label={allMuted ? "Allow video sound" : "Turn off all video sound"} aria-pressed={allMuted} title={allMuted ? "All sound is off: click to allow sound" : "Sound allowed: click to silence every video"}
+      <Button variant="outline" aria-label={allMuted ? "Allow video sound" : "Turn off all video sound"} aria-pressed={allMuted} title={allMuted ? "All sound is off: click to allow sound" : "Sound allowed: click to silence videos and the timer"}
         className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={toggleAllMuted}>
         {allMuted ? <VolumeX strokeWidth={1.5} /> : <Volume2 strokeWidth={1.5} />}</Button>
       <HereNow presence={presence} />
@@ -300,6 +301,7 @@ export function GlowBoard() {
     {backTo && <button type="button" className="jump-back" aria-label={`Back to ${board.dashboards[backTo.parent]?.title || "the summary"}`} title="Back to the scoreboard" onClick={() => openPlace(backTo)}>
       <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="20" cy="20" r="17" strokeWidth="1.5" /><path d="M23 13l-7 7 7 7" strokeWidth="2" /></svg>
     </button>}
+    <BoardTimer />
     <HudRings />
     <GlitchMark />
   </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider></CanEditContext.Provider>;
@@ -480,6 +482,7 @@ const HELP: [string, string][] = [
   ["Saving", "Everything saves automatically. The save button shows the slot in use; click it to keep copies in other slots."],
   ["One tab edits", "Only one open tab can edit at a time; its browser tab says ● EDITING and has a white icon. Other tabs are view only and follow along. Try to change something in one and it asks to take over: the old tab saves its last edits first. The count in the top bar lists every open tab."],
   ["Clock", "The time on the top border is your local time, set by the US Navy's master clock."],
+  ["Timer", "The ring in the bottom left corner is a timer. Pick minutes or type a time (25, or 1:30), then Start. When it is up it chimes and flashes until you click it; the speaker in the top bar silences the chime. It keeps counting if you switch tabs or reload."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];
