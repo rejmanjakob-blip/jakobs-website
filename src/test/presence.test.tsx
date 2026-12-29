@@ -99,6 +99,19 @@ describe("tabs", () => {
     expect(reloads).toBe(1);
   });
 
+  it("an idle board shuts at the first touch after a lock", async () => {
+    let status = 204, reloads = 0;
+    vi.stubGlobal("fetch", async () => new Response(null, { status }));
+    open({}, () => reloads++);
+    await pass(10 * 60_000);
+    status = 401;
+    await pass(6_000);
+    expect(reloads).toBe(0);
+    window.dispatchEvent(new Event("pointermove"));
+    await pass(50);
+    expect(reloads).toBe(1);
+  });
+
   it("saves the old tab before it yields, and loads that save before the new tab edits", async () => {
     const log: string[] = [];
     let dirty = true;

@@ -165,10 +165,11 @@ export function createPresence(reload = () => window.location.reload()) {
   };
 
   let asked = 0, noPassword = false;
-  const askSession = async () => {
+  /** `touched`: someone is doing something here, so an idle board asks at once instead of at its next check-in. */
+  const askSession = async (touched = false) => {
     const now = Date.now();
     if (stopped || noPassword || now - asked < (document.hidden ? SESSION_HIDDEN_MS : SESSION_MS) - 500) return;
-    if (!document.hidden && now - Math.max(lastInput, opened) > IN_USE_MS) return;
+    if (!touched && !document.hidden && now - Math.max(lastInput, opened) > IN_USE_MS) return;
     asked = now;
     try { noPassword = (await sessionFetch(SESSION_PATH, { cache: "no-store" })).status === 404; } catch { /* Offline: asked again. */ }
   };
@@ -259,6 +260,7 @@ export function createPresence(reload = () => window.location.reload()) {
     };
     const back = (event: PageTransitionEvent) => { if (event.persisted) void checkIn(); };
     const input = (event: Event) => {
+      void askSession(true);
       if (event.type === "pointermove" && !(event as PointerEvent).buttons) return;
       active();
     };
