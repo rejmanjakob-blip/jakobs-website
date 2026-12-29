@@ -24,7 +24,7 @@ export function BoardSaveMenu({ snapshot, onRestore, onMerge, presence }: { snap
   link.current = persistence;
   const newer = useSiteUpdate(() => link.current.clean());
   useEffect(() => presence?.attach({ clean: () => link.current.clean(), saveNow: () => link.current.saveNow(), pullLatest: () => link.current.pullLatest(),
-    follow: message => link.current.follow(message), adopt: () => link.current.adopt() }), [presence]);
+    follow: message => link.current.follow(message), adopt: () => link.current.adopt(), letGo: () => link.current.letGo() }), [presence]);
   /** Copying over a slot changes shared saves: only the editing tab does that. */
   const mayEdit = () => { if (presence?.canEdit() !== false) return true; close(); presence.ask(); return false; };
   useEffect(() => { void saveLocation().then(setWhere, () => {}); }, []);

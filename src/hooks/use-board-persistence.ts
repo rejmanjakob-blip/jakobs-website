@@ -4,7 +4,7 @@ import { applyResets, BOARD_FORMAT, onlyTabDiffers, openOnStart, type BoardState
 import { mergeBoards, sameBoard } from "@/lib/board-merge";
 import { diffBoard, patchBoard, type PatchStep } from "@/lib/board-patch";
 import { LIVE_LIMIT } from "@/lib/presence-rules";
-import { deleteDraft, dropDraft, keepDraft, leftoverDrafts } from "@/lib/board-drafts";
+import { deleteDraft, draftsKept, dropDraft, keepDraft, leftoverDrafts } from "@/lib/board-drafts";
 import { cacheBoard, readCachedBoard, saveStamp } from "@/lib/board-cache";
 import { fullPictures, lastSlot, lightPictures, OutdatedPageError, readSave, rememberSlot, SaveConflictError, slotVersion, writeSave } from "@/lib/local-saves";
 
@@ -73,6 +73,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
   const followed = useRef<BoardState | null>(null);
   const incoming = useRef<string | null>(null);
   const unsavedSince = useRef<number | null>(null);
+  const leaving = useRef(false);
   /** Drafts of closed pages that were merged in here; removed from this device once the slot has them. */
   const recovered = useRef<string[]>([]);
   /** The cached board shown before the real save answered (null once reconciled, or if none was shown). */
@@ -346,7 +347,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
 
   // Warn before closing the page while a change has not been saved yet.
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if (activeSlot.current !== null && !clean()) event.preventDefault(); };
+    const warn = (event: BeforeUnloadEvent) => { if (!leaving.current && activeSlot.current !== null && !clean()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
@@ -381,5 +382,7 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     await sync();
     if (latest.current !== saved.current) throw new Error("Could not save your latest edits yet. Try again in a moment.");
   };
-  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow, pullLatest, clean, follow, adopt };
+  /** The page is about to be closed for the user: what is still unsaved goes in its draft, and nothing asks to stay. */
+  const letGo = async () => { leaving.current = true; if (!clean()) draft(); await draftsKept(); };
+  return { slot, status, ready, selectSlot, write, flush, error, resolveConflict, saveNow, pullLatest, clean, follow, adopt, letGo };
 }

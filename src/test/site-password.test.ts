@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { clearTries, MAX_TRIES } from "@/lib/login-lock";
-import { withPassword } from "@/lib/site-password";
+import { LOGGED_OUT } from "@/lib/presence-rules";
+import { GRACE_MS, withPassword } from "@/lib/site-password";
 
 const SITE = "https://board.test";
 const open = vi.fn(async () => new Response("board", { headers: { "content-type": "text/html" } }));
@@ -93,10 +94,21 @@ test("a right password starts the count over", async () => {
   expect((await signIn("nope")).status).toBe(401);
 });
 
-test("a board already open keeps saving while the login is locked", async () => {
+test("the third wrong password logs out every open board, after a moment to save", async () => {
   const session = sent(await signIn("test-only")).split("; ").find(c => c.startsWith("glow_session="))!;
-  await failAll();
-  expect((await visit("/_serverFn/x", session)).status).toBe(200);
+  await signIn("nope"); await signIn("nope");
+  expect((await visit("/_serverFn/x", session)).headers.has(LOGGED_OUT)).toBe(false);
+  await signIn("nope");
+  const last = await visit("/_serverFn/x", session);
+  expect([last.status, last.headers.get(LOGGED_OUT)]).toEqual([200, "1"]);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + GRACE_MS + 1000);
+  expect((await visit("/_serverFn/x", session)).status).toBe(401);
+  // Lifting the lock doesn't bring the old session back; signing in again does.
+  await clearTries();
+  expect((await visit("/_serverFn/x", session)).status).toBe(401);
+  const again = await visit("/_serverFn/x", sent(await signIn("test-only")));
+  expect([again.status, again.headers.has(LOGGED_OUT)]).toEqual([200, false]);
 });
 
 test("the question is only there while locked, and its answer gives the tries back", async () => {

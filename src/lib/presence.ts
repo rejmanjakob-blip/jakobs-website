@@ -1,5 +1,5 @@
 import { cloudLeave, cloudLivePull, cloudLivePush, cloudPresence } from "@/lib/cloud-saves.functions";
-import type { CheckIn, TabInfo } from "@/lib/presence-rules";
+import { LOGGED_OUT, type CheckIn, type TabInfo } from "@/lib/presence-rules";
 
 /**
  * This tab's side of "one tab edits at a time" (rules: presence-rules.ts). Every open board checks in with the
@@ -11,6 +11,9 @@ import type { CheckIn, TabInfo } from "@/lib/presence-rules";
  * Edits show on the other screens as they happen: same browser directly, other devices through one small cloud
  * value that is written and read quickly only while someone edits. The saves behind it stay the truth.
  *
+ * When the login locks (three wrong passwords), every open board saves, keeps on the device what could not be saved,
+ * and reloads to the locked page.
+ *
  * unknown: no answer yet, off: no cloud (both edit freely) · editor · handing: saving before giving it away ·
  * receiving: loading the other tab's last save · viewer.
  */
@@ -19,7 +22,8 @@ export type Presence = { role: Role; tabs: TabInfo[] | null; editor: string; ask
 /** What the saving side offers (use-board-persistence.ts). */
 export type SaveLink = { clean: () => boolean; saveNow: () => Promise<void>; pullLatest: () => Promise<void>;
   /** Shows the editing tab's newest changes. */ follow: (message: string) => Promise<void>;
-  /** This tab now edits: changes that were only followed here and never saved become its own. */ adopt: () => void };
+  /** This tab now edits: changes that were only followed here and never saved become its own. */ adopt: () => void;
+  /** The page closes now: keeps unsaved edits on this device. */ letGo: () => Promise<void> };
 type Action = Exclude<CheckIn["action"], "leave">;
 
 const IDLE_MS = 15_000;
@@ -28,6 +32,8 @@ const HIDDEN_MS = 60_000; // browsers slow hidden tabs down to about one timer a
 const ASK_MS = 1_000;
 const TYPING_MS = 10_000; // edits this recent count as still being made
 const PULL_LIMIT_MS = 8_000;
+const LAST_SAVE_MS = 10_000; // for the save before a logout
+const KEEP_MS = 3_000;
 const NEAR_MS = 100; // between live updates to tabs of this browser
 const FAR_MS = 300; // between live updates to other devices
 /** How often a watching screen looks for news from another device: [time since the last change, pause]. */
@@ -53,7 +59,7 @@ function browserId() {
   } catch { return made; }
 }
 
-export function createPresence() {
+export function createPresence(reload = () => window.location.reload()) {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
   let state: Presence = { role: "unknown", tabs: null, editor: "", asking: "", lostTo: "" };
   const listeners = new Set<() => void>();
@@ -65,7 +71,7 @@ export function createPresence() {
   let stopped = true, running = false, again = false, next: Action = "";
   let browser = "";
   let opened = 0, lastInput = -Infinity, reportedBusy = false;
-  const tell = (message: "want" | "changed" | "left" | { live: string }) => { try { channel?.postMessage(message); } catch { /* Closed: the timers still do it. */ } };
+  const tell = (message: "want" | "changed" | "left" | "logout" | { live: string }) => { try { channel?.postMessage(message); } catch { /* Closed: the timers still do it. */ } };
 
   const busy = () => (link ? !link.clean() : false) || (!document.hidden && Date.now() - lastInput < TYPING_MS);
   const schedule = () => {
@@ -120,6 +126,28 @@ export function createPresence() {
     watching = false;
   };
 
+  // ---- Logged out by the lock ----
+  let loggedOut = false;
+  const logOut = async () => {
+    if (loggedOut || stopped) return;
+    loggedOut = true;
+    tell("logout");
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && field.matches("input, textarea, [contenteditable='true']")) field.blur();
+    await sleep(0); // the last keystroke reaches the board first
+    stopped = true; again = false;
+    clearTimeout(timer);
+    set({ role: "handing" }); // no more edits here
+    await Promise.race([link?.saveNow().catch(() => {}), sleep(LAST_SAVE_MS)]);
+    await Promise.race([link?.letGo().catch(() => {}), sleep(KEEP_MS)]);
+    reload();
+  };
+  const sessionFetch = async (url: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await fetch(url, init);
+    if (answer.status === 401 || answer.headers.has(LOGGED_OUT)) void logOut();
+    return answer;
+  };
+
   const receive = async () => {
     set({ role: "receiving" });
     // The old tab's last save goes on screen before the first edit here.
@@ -170,7 +198,7 @@ export function createPresence() {
       next = "";
       try {
         reportedBusy = busy();
-        const answer = await cloudPresence({ data: { id, browser, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent } });
+        const answer = await cloudPresence({ data: { id, browser, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent }, fetch: sessionFetch });
         if (stopped) break;
         if (!answer) set({ role: "off", tabs: null, asking: "" }); else apply(answer, sent);
       } catch {
@@ -213,6 +241,7 @@ export function createPresence() {
       channel = new BroadcastChannel("glow-presence");
       channel.onmessage = ({ data }) => {
         if (typeof data === "object") { if (state.role === "viewer" && !document.hidden) void link?.follow(data.live).catch(() => {}); }
+        else if (data === "logout") void logOut();
         else if (data === "left") setTimeout(() => void checkIn(), 700); // its goodbye reaches the cloud first
         else if (data === "changed" || state.role === "editor") void checkIn();
       };

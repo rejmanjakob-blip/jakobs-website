@@ -49,3 +49,6 @@ export function checkInTab(before: PresenceState, { action, busy, ...tab }: Chec
   if (state.editor === id) state.busy = busy;
   return state;
 }
+
+/** Header on answers to a board whose session was ended by the login lock (site-password.ts). */
+export const LOGGED_OUT = "x-glow-logged-out";

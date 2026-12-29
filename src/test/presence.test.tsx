@@ -3,17 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HereNow, TakeoverPrompt } from "@/components/presence-bar";
 import { GlowBoard } from "@/components/glow-board";
 import { createPresence, tabLabel, type SaveLink } from "@/lib/presence";
-import { checkInTab, emptyPresence, GONE_MS, SILENT_MS, WAIT_MS, type CheckIn } from "@/lib/presence-rules";
+import { checkInTab, emptyPresence, GONE_MS, LOGGED_OUT, SILENT_MS, WAIT_MS, type CheckIn } from "@/lib/presence-rules";
 
 // The real rules on a pretend cloud that answers after a moment.
-const cloud = vi.hoisted(() => ({ state: null as unknown, off: false, fail: false, calls: [] as string[], live: null as { key: string; message: string } | null, pulls: 0 }));
+const cloud = vi.hoisted(() => ({ state: null as unknown, off: false, fail: false, calls: [] as string[], live: null as { key: string; message: string } | null, pulls: 0, answer: null as (() => Response) | null }));
 vi.mock("@/lib/cloud-saves.functions", async () => {
   const rules = await import("@/lib/presence-rules");
   return {
     cloudLeave: async () => {},
     cloudLivePush: async ({ data }: { data: { key: string; message: string } }) => { await new Promise(resolve => setTimeout(resolve, 100)); cloud.live = data; },
     cloudLivePull: async ({ data }: { data: string }) => { await new Promise(resolve => setTimeout(resolve, 100)); cloud.pulls++; return cloud.live?.key === data ? null : cloud.live; },
-    cloudPresence: async ({ data }: { data: CheckIn }) => {
+    cloudPresence: async ({ data, fetch }: { data: CheckIn; fetch?: (url: string) => Promise<Response> }) => {
+      if (cloud.answer) await fetch?.("/_serverFn/x");
       await new Promise(resolve => setTimeout(resolve, 100));
       cloud.calls.push(data.action);
       if (cloud.fail) throw new Error("offline");
@@ -65,14 +66,26 @@ describe("rules", () => {
 
 describe("tabs", () => {
   let stops: (() => void)[] = [];
-  const open = (link?: Partial<SaveLink>) => {
-    const tab = createPresence();
-    tab.attach({ clean: () => true, saveNow: async () => {}, pullLatest: async () => {}, follow: async () => {}, adopt: () => {}, ...link });
+  const open = (link?: Partial<SaveLink>, reload?: () => void) => {
+    const tab = createPresence(reload);
+    tab.attach({ clean: () => true, saveNow: async () => {}, pullLatest: async () => {}, follow: async () => {}, adopt: () => {}, letGo: async () => {}, ...link });
     stops.push(tab.start());
     return tab;
   };
-  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("BroadcastChannel", undefined); Object.assign(cloud, { state: null, off: false, fail: false, calls: [], live: null, pulls: 0 }); });
+  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("BroadcastChannel", undefined); Object.assign(cloud, { state: null, off: false, fail: false, calls: [], live: null, pulls: 0, answer: null }); });
   afterEach(() => { stops.forEach(stop => stop()); stops = []; cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it.each([["saves", true], ["keeps on the device what it can't save", false]])("logs out when the login locks: %s, then reloads once", async (_, works) => {
+    const log: string[] = [];
+    vi.stubGlobal("fetch", async () => cloud.answer!());
+    const tab = open({ clean: () => false, saveNow: async () => { log.push(`save, editing: ${tab.canEdit()}`); if (!works) await new Promise(() => {}); }, letGo: async () => { log.push("kept"); } }, () => log.push("reload"));
+    cloud.answer = () => new Response("");
+    await pass(20_000);
+    expect(log).toEqual([]);
+    cloud.answer = () => new Response("", { headers: { [LOGGED_OUT]: "1" } });
+    await pass(60_000);
+    expect(log).toEqual(["save, editing: false", "kept", "reload"]);
+  });
 
   it("saves the old tab before it yields, and loads that save before the new tab edits", async () => {
     const log: string[] = [];

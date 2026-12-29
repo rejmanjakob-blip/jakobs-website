@@ -33,11 +33,14 @@ async function store<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore
 // One write at a time; while one runs only the newest request is kept.
 let next: (() => Promise<unknown>) | null = null;
 let running = false;
+let writing: Promise<void> = Promise.resolve();
+/** Resolves once every draft asked for so far is on this device. */
+export const draftsKept = () => writing;
 function enqueue(job: () => Promise<unknown>) {
   next = job;
   if (running) return;
   running = true;
-  void (async () => {
+  writing = (async () => {
     while (next) { const now = next; next = null; try { await now(); } catch { /* Storage blocked or full: the cloud save still runs. */ } }
     running = false;
   })();

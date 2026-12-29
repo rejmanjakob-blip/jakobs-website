@@ -1,6 +1,7 @@
 /**
  * Locks the login for everyone after MAX_TRIES wrong passwords, for LOCK_MS. Counted in the cloud store, so every
- * server instance shares one count; without the cloud it is counted in memory.
+ * server instance shares one count; without the cloud it is counted in memory. A lock also ends every session made
+ * before it, so all open boards are logged out (site-password.ts); lifting the lock does not bring those back.
  *
  * A lock ends by itself, by answering the owner's question (reached by holding the button on the locked page), or with
  * `node scripts/login-lock.mjs lift`. The question and answer live only in the store (`glow:login:unlock`), never in
@@ -15,6 +16,8 @@ export const LOCK_MS = 24 * 60 * 60_000;
 const TRIES = "glow:login:tries";
 const ANSWERS = "glow:login:answers";
 const UNLOCK = "glow:login:unlock";
+const ENDED = "glow:login:ended";
+const ENDED_CACHE_MS = 5_000; // every save and check-in asks, so the store is not asked each time
 
 // Counts a try before it is checked, so many guesses sent at once cannot slip past the limit.
 // Refused tries are not counted, so they never make a lock longer.
@@ -64,8 +67,21 @@ export async function lockState(): Promise<{ left: number; lockedMs: number }> {
 
 export const takeTry = () => take(TRIES, MAX_TRIES);
 export const clearTries = () => forget(TRIES, ANSWERS);
-/** Each new lock starts with all its answers. */
-export const freshAnswers = () => forget(ANSWERS);
+
+let ended = { at: 0, read: -Infinity };
+/** A new lock: it starts with all its answers, and every session made until now is over. */
+export async function startLock() {
+  const at = Date.now();
+  ended = { at, read: at };
+  await Promise.all([forget(ANSWERS), cloudConfigured() ? redis(["SET", ENDED, at]) : null]);
+}
+/** When sessions were last ended (0: never). */
+export async function sessionsEndedAt(): Promise<number> {
+  if (cloudConfigured() && Math.abs(Date.now() - ended.read) > ENDED_CACHE_MS) {
+    ended = { at: Number((await redis<string | null>(["GET", ENDED])) ?? 0), read: Date.now() };
+  }
+  return ended.at;
+}
 
 async function unlock(): Promise<{ question: string; answer: string } | null> {
   const stored = cloudConfigured() ? await redis<string | null>(["GET", UNLOCK]) : process.env["LOGIN_UNLOCK"];

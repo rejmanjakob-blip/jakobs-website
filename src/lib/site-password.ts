@@ -8,10 +8,12 @@
  *   It never opens a page, and is gone when the browser closes.
  * Both hold an HMAC made with the password, never the password itself, so changing SITE_PASSWORD voids them.
  * When SITE_PASSWORD is not set (like on this computer), the site is open.
- * Three wrong passwords lock the login for everyone for a day (login-lock.ts). A board already open keeps saving.
+ * Three wrong passwords lock the login for everyone for a day (login-lock.ts) and end every session: open boards are
+ * told so with their next answer (LOGGED_OUT), get GRACE_MS to save their last edits, and are refused after that.
  */
-import { answerQuestion, clearTries, freshAnswers, lockState, takeTry, unlockQuestion } from "./login-lock";
+import { answerQuestion, clearTries, lockState, sessionsEndedAt, startLock, takeTry, unlockQuestion } from "./login-lock";
 import { loginPage } from "./login-page";
+import { LOGGED_OUT } from "./presence-rules";
 
 const PASS = "glow_pass";
 const SESSION = "glow_session";
@@ -19,6 +21,7 @@ const LOGIN_PATH = "/__login";
 const ASK_PATH = "/__login/ask";
 const SERVER_FN_PATH = "/_serverFn/";
 const PASS_SECONDS = 60;
+export const GRACE_MS = 2 * 60_000; // background tabs only check in about once a minute
 
 export async function withPassword(request: Request, open: () => Promise<Response>): Promise<Response> {
   const password = process.env["SITE_PASSWORD"];
@@ -36,20 +39,29 @@ export async function withPassword(request: Request, open: () => Promise<Respons
     if (!attempt.allowed) return closedDoor(next);
     if (sameText(String(form?.get("password") ?? ""), password)) {
       await clearTries().catch(() => {});
-      const expires = String(Date.now() + PASS_SECONDS * 1000);
+      const issued = Date.now(), expires = String(issued + PASS_SECONDS * 1000);
       const headers = new Headers({ Location: next, "cache-control": "no-store" });
       headers.append("Set-Cookie", `${PASS}=${expires}.${await sign(password, `pass ${expires}`)}; Max-Age=${PASS_SECONDS}${flags}`);
-      headers.append("Set-Cookie", `${SESSION}=${await sign(password, "session")}${flags}`);
+      headers.append("Set-Cookie", `${SESSION}=${issued}.${await sign(password, `session ${issued}`)}${flags}`);
       return new Response(null, { status: 303, headers });
     }
-    if (attempt.left === 0) await freshAnswers().catch(() => {});
+    if (attempt.left === 0) await startLock().catch(() => startLock()).catch(() => {});
     // Slow down guessing.
     await new Promise(resolve => setTimeout(resolve, 800));
     return attempt.left === 0 ? closedDoor(next) : loginPage(401, { next, left: attempt.left, error: "That password is not right. Try again." });
   }
 
   if (url.pathname.startsWith(SERVER_FN_PATH)) {
-    return sameText(readCookie(request, SESSION), await sign(password, "session")) ? open() : new Response("Sign in again.", { status: 401, headers: { "cache-control": "no-store" } });
+    const issued = await sessionStart(readCookie(request, SESSION), password);
+    // If the store can't be asked, the board can't reach its saves either.
+    const ended = await sessionsEndedAt().catch(() => 0);
+    const over = ended > 0 && issued !== null && issued <= ended;
+    if (issued === null || (over && Date.now() - ended > GRACE_MS)) return new Response("Sign in again.", { status: 401, headers: { "cache-control": "no-store" } });
+    const answer = await open();
+    if (!over) return answer;
+    const headers = new Headers(answer.headers);
+    headers.set(LOGGED_OUT, "1");
+    return new Response(answer.body, { status: answer.status, statusText: answer.statusText, headers });
   }
 
   const [expires = "", signature = ""] = readCookie(request, PASS).split(".");
@@ -61,6 +73,13 @@ export async function withPassword(request: Request, open: () => Promise<Respons
   headers.append("Set-Cookie", `${PASS}=; Max-Age=0${flags}`);
   headers.set("cache-control", "no-store"); // a kept copy would open without the password
   return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
+}
+
+/** When a session was made; null when it is not a real one. Sessions from before they carried a time count as oldest. */
+async function sessionStart(cookie: string, password: string): Promise<number | null> {
+  if (sameText(cookie, await sign(password, "session"))) return 0;
+  const [issued = "", signature = ""] = cookie.split(".");
+  return sameText(signature, await sign(password, `session ${issued}`)) ? Number(issued) : null;
 }
 
 /** The login page, or the locked one while the lock lasts. */
