@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { clearTries } from "@/lib/login-lock";
+import { clearTries, MAX_TRIES } from "@/lib/login-lock";
 import { withPassword } from "@/lib/site-password";
 
 const SITE = "https://board.test";
@@ -14,7 +14,7 @@ const sent = (response: Response) => cookies(response).map(c => c.split(";")[0])
 
 const ask = async (answer?: string) => (await withPassword(
   { url: `${SITE}/__login/ask`, method: answer === undefined ? "GET" : "POST", headers: { get: () => null }, formData: async () => new Map([["answer", answer]]) } as unknown as Request, open)).json();
-const failTen = () => Promise.all(Array.from({ length: 10 }, () => signIn("nope")));
+const failAll = () => Promise.all(Array.from({ length: MAX_TRIES }, () => signIn("nope")));
 
 beforeEach(async () => {
   for (const key of ["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL"]) vi.stubEnv(key, "");
@@ -70,9 +70,10 @@ test("without a password set the site is open", async () => {
   expect((await visit("/")).status).toBe(200);
 });
 
-test("ten wrong passwords lock everyone out for a day, even with the right one", async () => {
-  // Sent at once, no more than ten are ever checked.
+test("three wrong passwords lock everyone out for a day, even with the right one", async () => {
+  // Sent at once, no more than three are ever checked.
   const answers = await Promise.all([...Array.from({ length: 14 }, () => signIn("nope")), signIn("test-only")]);
+  expect(MAX_TRIES).toBe(3);
   expect(answers.every(a => a.status === 401 || a.status === 429)).toBe(true);
   const locked = await signIn("test-only");
   expect(locked.status).toBe(429);
@@ -86,7 +87,7 @@ test("ten wrong passwords lock everyone out for a day, even with the right one",
 });
 
 test("a right password starts the count over", async () => {
-  await Promise.all(Array.from({ length: 9 }, () => signIn("nope")));
+  await Promise.all(Array.from({ length: MAX_TRIES - 1 }, () => signIn("nope")));
   expect(await (await visit("/")).text()).toContain("1 attempt left");
   expect((await signIn("test-only")).status).toBe(303);
   expect((await signIn("nope")).status).toBe(401);
@@ -94,21 +95,21 @@ test("a right password starts the count over", async () => {
 
 test("a board already open keeps saving while the login is locked", async () => {
   const session = sent(await signIn("test-only")).split("; ").find(c => c.startsWith("glow_session="))!;
-  await failTen();
+  await failAll();
   expect((await visit("/_serverFn/x", session)).status).toBe(200);
 });
 
-test("the question is only there while locked, and its answer gives ten tries back", async () => {
+test("the question is only there while locked, and its answer gives the tries back", async () => {
   expect(await ask()).toEqual({ open: true });
-  await failTen();
+  await failAll();
   expect(await ask()).toEqual({ question: "Which colour?" });
   expect(await ask("red")).toEqual({ ok: false, left: 4 });
-  expect(await ask("  the BLUE. ")).toEqual({ ok: true, left: 10 });
+  expect(await ask("  the BLUE. ")).toEqual({ ok: true, left: MAX_TRIES });
   expect((await signIn("test-only")).status).toBe(303);
 });
 
 test("five wrong answers close the question until the lock ends", async () => {
-  await failTen();
+  await failAll();
   await Promise.all(Array.from({ length: 5 }, () => ask("red")));
   expect(await ask("the blue")).toEqual({ ok: false, left: 0 });
   expect((await signIn("test-only")).status).toBe(429);

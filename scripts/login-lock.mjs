@@ -23,4 +23,4 @@ else if (action === "question") {
 } else if (action !== "status") throw new Error(`Unknown action: ${action}`);
 const tries = Number(await redis("GET", "glow:login:tries") ?? 0);
 const hours = Math.max(0, await redis("PTTL", "glow:login:tries")) / 3_600_000;
-console.log(`${tries} of 10 wrong tries${tries >= 10 ? `, locked for ${hours.toFixed(1)} more hours` : ", not locked"}. Question set: ${await redis("EXISTS", "glow:login:unlock") ? "yes" : "no"}.`);
+console.log(`${tries} of 3 wrong tries${tries >= 3 ? `, locked for ${hours.toFixed(1)} more hours` : ", not locked"}. Question set: ${await redis("EXISTS", "glow:login:unlock") ? "yes" : "no"}.`);

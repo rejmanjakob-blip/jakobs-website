@@ -1,7 +1,7 @@
 /**
  * The page in front of the site: the password form, or, while the login is locked, a pair of eyes that watch the
  * visitor. Holding the locked page's button for HOLD_MS closes the eyes and asks the owner's question; the right
- * answer lights ten marks, one per new try, and brings the form back. Plain HTML so none of the board's code is needed.
+ * answer lights one mark per new try and brings the form back. Until then everything glitches like an old security camera. Plain HTML so none of the board's code is needed.
  */
 import { MAX_TRIES } from "./login-lock";
 
@@ -57,7 +57,13 @@ const eye = (id: string, place: string) => `<g transform="${place}">
   <path class="lid edge" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
 </g>`;
 
-const LOCKED = `<main id="locked">
+const LOCKED = `<canvas id="static" aria-hidden="true"></canvas><div id="lines" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tear" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+  <feTurbulence id="bands" type="fractalNoise" baseFrequency="0.0008 0.045" numOctaves="2" result="noise"/>
+  <feColorMatrix in="noise" values="2.4 0 0 0 -.7  0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 1" result="sideways"/>
+  <feDisplacementMap id="shift" in="SourceGraphic" in2="sideways" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+</filter></svg>
+<main id="locked">
   <svg id="eyes" viewBox="0 0 400 130" role="img" aria-label="A pair of eyes watching you">
     <defs>
       <radialGradient id="glow"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".6" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/></radialGradient>
@@ -68,7 +74,7 @@ const LOCKED = `<main id="locked">
   </svg>
   <p id="caption">There will be judgement for your actions</p>
   <div id="door">
-    <button id="hold" type="button"><span></span><b>Open board</b></button>
+    <button id="hold" type="button"><span></span><b>Im Sorry! Please have mercy i am but dust!!!!</b></button>
     <p id="time" class="small"></p>
   </div>
   <form id="ask" class="card" hidden>
@@ -83,6 +89,7 @@ const LOCKED = `<main id="locked">
 const STYLE = `
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
+  html { overflow-x: hidden; }
   [hidden] { display: none !important; }
   body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: #000; color: #fff;
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -103,20 +110,27 @@ const STYLE = `
   .rise { animation: rise .9s ease-out both; }
   #locked { width: 100%; max-width: 620px; display: flex; flex-direction: column; align-items: center; gap: 30px; }
   #eyes { width: 100%; overflow: visible; filter: drop-shadow(0 0 7px rgba(255,255,255,.55)) drop-shadow(0 0 30px rgba(255,255,255,.22)); transition: filter .5s; }
-  #eyes.angry { filter: drop-shadow(0 0 8px rgba(255,90,90,.95)) drop-shadow(0 0 38px rgba(255,40,40,.6)); }
+  #eyes.angry { filter: drop-shadow(0 0 9px rgba(255,255,255,.9)) drop-shadow(0 0 38px rgba(255,255,255,.45)); }
   .turn { animation: turn 40s linear infinite; }
   #caption { margin: 0; max-width: 100%; text-align: center; font: 500 clamp(15px, 4vw, 20px)/1.5 Georgia, "Times New Roman", serif; letter-spacing: .12em;
-    text-shadow: 0 0 14px rgba(255,255,255,.5); animation: rise 2.4s 1.8s ease-out both; }
-  #door { width: 100%; max-width: 256px; display: flex; flex-direction: column; gap: 12px; animation: rise 1.6s 3s ease-out both; }
+    animation: rise 2.4s 1.8s ease-out both; }
+  #static, #lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  #static { opacity: .08; image-rendering: pixelated; mix-blend-mode: screen; }
+  #lines { background: repeating-linear-gradient(rgba(0,0,0,.38) 0 1px, transparent 1px 3px); }
+  #lines::after { content: ""; position: absolute; inset: 0 0 auto; height: 22vh; background: linear-gradient(transparent, rgba(255,255,255,.07), transparent); animation: roll 6.5s linear infinite; }
+  #caption, #hold b, #time, #question, #mercy strong, #mercy p, #reply { text-shadow: 0 0 14px rgba(255,255,255,.4); }
+  #reply { color: #fff; }
+  #door { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; animation: rise 1.6s 3s ease-out both; }
   #hold { position: relative; width: 100%; overflow: hidden; color: #fff; background: #000; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
   #hold span { position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: left; }
   #hold b { position: relative; font-weight: inherit; color: #fff; mix-blend-mode: difference; }
   #question { font: 17px/1.45 Georgia, "Times New Roman", serif; opacity: 1; text-align: center; }
   #mercy { text-align: center; }
-  #mercy strong { display: block; margin-bottom: 18px; font: 400 84px/1 Georgia, "Times New Roman", serif; font-variant-numeric: lining-nums tabular-nums; text-shadow: 0 0 26px rgba(255,255,255,.7); }
+  #mercy strong { display: block; margin-bottom: 18px; font: 400 84px/1 Georgia, "Times New Roman", serif; font-variant-numeric: lining-nums tabular-nums; }
   #mercy .marks { gap: 14px; }
   #mercy p { margin: 18px 0 0; letter-spacing: .18em; text-transform: uppercase; font-size: 12px; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes roll { from { transform: translateY(-22vh); } to { transform: translateY(100vh); } }
   @keyframes turn { to { transform: rotate(360deg); } }
 `;
 
@@ -138,7 +152,43 @@ function watch(lockedMs: number, holdMs: number, tries: number) {
     aimY = Math.max(-1, Math.min(1, (event.clientY - box.top - box.height / 2) / (innerHeight / 2)));
     lastMove = performance.now();
   });
+
+  // The glitch: constant static, and now and then a short, small tear that also garbles a few
+  // letters. A little stronger as the button is held and when the eyes are angry. Black and white only. The static never flashes the screen.
+  const screen = get("locked"), snow = get<HTMLCanvasElement>("static"), pen = snow.getContext("2d"), caption = get("caption");
+  const words = caption.textContent ?? "", calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let burstEnd = 0, nextBurst = started + 1500, nextFrame = 0, garbled = false;
+  snow.width = 240; snow.height = 160;
+  function glitch(now: number) {
+    if (now < nextFrame || !pen) return;
+    nextFrame = now + 55;
+    const grain = pen.createImageData(snow.width, snow.height), pixels = new Uint32Array(grain.data.buffer);
+    for (let i = 0; i < pixels.length; i++) { const v = Math.random() * 256 | 0; pixels[i] = 0xff000000 | v << 16 | v << 8 | v; }
+    pen.putImageData(grain, 0, 0);
+    if (calm) return;
+    const size = Math.max(0.4, Math.min(1, innerWidth / 900)); // gentler on small screens
+    const strain = stage === "locked" ? Math.min(1, held / holdMs) : 0;
+    if (now > nextBurst) {
+      burstEnd = now + 80 + Math.random() * 140;
+      nextBurst = burstEnd + (2500 + Math.random() * 4500) * (1 - strain * 0.5);
+    }
+    const power = wide > 0.6 ? 0.35 : now < burstEnd ? 0.12 + Math.random() * 0.18 + strain * 0.1 : 0;
+    snow.style.opacity = String(0.08 + strain * 0.03 + power * 0.06);
+    screen.style.filter = power ? "url(#tear)" : "";
+    if (power) {
+      get("bands").setAttribute("seed", String(Math.random() * 999 | 0));
+      get("shift").setAttribute("scale", String(power * size * 95));
+    }
+    if (power && !garbled) caption.style.height = `${caption.offsetHeight}px`; // garbled words may wrap: nothing below moves
+    if (power || garbled) caption.textContent = power ? words.replace(/\S/g, c => Math.random() < power * 0.22 ? "#%&/\\|<>_=X01"[Math.random() * 13 | 0]! : c) : words;
+    if (!power) caption.style.height = "";
+    garbled = power > 0;
+    eyes.style.transform = power ? `translateX(${(Math.random() - 0.5) * power * size * 22}px) scale(${1 + wide * size * 0.12}) skewX(${(Math.random() - 0.5) * power * 14}deg)` : "";
+  }
+
   function draw(now: number) {
+    if (screen.hidden) return;
+    glitch(now);
     const passed = Math.min(100, now - last);
     last = now;
     if (stage === "locked") {
@@ -229,10 +279,10 @@ function watch(lockedMs: number, holdMs: number, tries: number) {
     for (let i = 0; i < tries; i++) {
       marks[i]?.classList.add("lit");
       count.textContent = String(i + 1);
-      await wait(190);
+      await wait(Math.max(190, 1400 / tries));
     }
     await wait(1500);
-    get("locked").hidden = true;
+    screen.hidden = snow.hidden = get("lines").hidden = true;
     const login = get("login");
     login.hidden = false;
     login.classList.add("rise");

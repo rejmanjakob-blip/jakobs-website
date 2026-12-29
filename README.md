@@ -26,7 +26,7 @@ edits save to the cloud and a backup copy is written to the git-ignored `saves/`
 ## Password
 
 Set `SITE_PASSWORD` in Vercel → Settings → Environment Variables and redeploy. The site then asks for it
-every time it is opened or reloaded. A board that is already open keeps saving. After 10 wrong passwords the login locks for everyone for 24 hours; `node scripts/login-lock.mjs lift` lifts it from this computer. Cloud saving refuses to run on the public site until a password is set.
+every time it is opened or reloaded. A board that is already open keeps saving. After 3 wrong passwords the login locks for everyone for 24 hours; `node scripts/login-lock.mjs lift` lifts it from this computer. Cloud saving refuses to run on the public site until a password is set.
 
 ## Built with
 

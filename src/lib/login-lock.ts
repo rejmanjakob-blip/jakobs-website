@@ -8,7 +8,7 @@
  */
 import { cloudConfigured, redis } from "./redis.server";
 
-export const MAX_TRIES = 10;
+export const MAX_TRIES = 3;
 export const MAX_ANSWERS = 5;
 export const LOCK_MS = 24 * 60 * 60_000;
 

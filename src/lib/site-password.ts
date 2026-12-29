@@ -8,7 +8,7 @@
  *   It never opens a page, and is gone when the browser closes.
  * Both hold an HMAC made with the password, never the password itself, so changing SITE_PASSWORD voids them.
  * When SITE_PASSWORD is not set (like on this computer), the site is open.
- * Ten wrong passwords lock the login for everyone for a day (login-lock.ts). A board already open keeps saving.
+ * Three wrong passwords lock the login for everyone for a day (login-lock.ts). A board already open keeps saving.
  */
 import { answerQuestion, clearTries, freshAnswers, lockState, takeTry, unlockQuestion } from "./login-lock";
 import { loginPage } from "./login-page";
