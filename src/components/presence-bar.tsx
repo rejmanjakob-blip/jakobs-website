@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Eye } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { PresenceStore } from "@/lib/presence";
@@ -18,7 +19,7 @@ function useEditingMark(editing: boolean) {
   }, [editing]);
 }
 
-/** Top bar: how many tabs have the board open and whether this one edits; click for the list. Its own component, so news never re-renders the board. */
+/** Top bar: whether this window is the editing one, and how many others are watching; click either for the list. Its own component, so news never re-renders the board. */
 export function HereNow({ presence, onFollow }: { presence: PresenceStore; onFollow?: () => void }) {
   const { tabs, role, editor, lostTo } = usePresence(presence);
   const [open, setOpen] = useState(false);
@@ -35,15 +36,20 @@ export function HereNow({ presence, onFollow }: { presence: PresenceStore; onFol
   }, [open]);
   if (!tabs) return null;
   const mode = editing ? "editing" : role === "receiving" ? "taking over…" : "view only";
-  return <><div ref={root} data-here-now data-no-subtab-prompt className="board-save">
-    <Button variant="outline" className="glow-button h-6 gap-1 px-1.5 text-[11px] font-normal" aria-expanded={open} aria-label={`${tabs.length} open now, this tab: ${mode}`}
-      title="Tabs and devices with the board open right now. Click to see them." onClick={() => setOpen(v => !v)}>
-      <span aria-hidden="true" className={`size-1.5 rounded-full border border-current ${editing ? "bg-current" : ""}`} />{tabs.length}<span className="sr-only sm:not-sr-only">here · {mode}</span>
+  const watching = tabs.filter(tab => tab.id !== editor).length;
+  return <><div ref={root} data-here-now data-no-subtab-prompt className="board-save flex items-center gap-1">
+    <Button variant="outline" className={`glow-button h-6 gap-1 px-1.5 text-[11px] font-normal ${editing ? "" : "hidden sm:inline-flex"}`} aria-expanded={open} aria-label={`${tabs.length} open now, this tab: ${mode}`}
+      title={editing ? "This is the editing window. Click to see every open window." : "This window only watches. Click to see every open window."} onClick={() => setOpen(v => !v)}>
+      <span aria-hidden="true" className={`size-1.5 rounded-full border border-current ${editing ? "bg-current" : ""}`} /><span>{editing ? <>Editing<span className="sr-only sm:not-sr-only"> window</span></> : role === "receiving" ? "Taking over…" : "View only"}</span>
+    </Button>
+    <Button variant="outline" data-watching className="glow-button h-6 gap-1 px-1.5 text-[11px] font-normal [&_svg]:size-3.5" aria-expanded={open} aria-label={`${watching} ${watching === 1 ? "window" : "windows"} watching`}
+      title="Other windows and devices watching the editing window. Click to see them." onClick={() => setOpen(v => !v)}>
+      <Eye aria-hidden="true" strokeWidth={1.5} />{watching}<span className="sr-only sm:not-sr-only">watching</span>
     </Button>
     {open && <section aria-label="Open tabs" className="save-menu glow-box">
-      <p className="save-help">{tabs.length === 1 ? "1 tab has" : `${tabs.length} tabs have`} the board open. One tab edits at a time; the others follow along.</p>
+      <p className="save-help">{tabs.length === 1 ? "1 window has" : `${tabs.length} windows have`} the board open. One edits at a time; the others watch.</p>
       {tabs.map(tab => <div key={tab.id} className="save-slot" data-current={tab.id === editor || undefined}>
-        <div className="min-w-0"><span>{tab.id === editor ? "● " : "○ "}{tab.label}{tab.id === presence.id ? " · this tab" : ""}</span>
+        <div className="min-w-0"><span>{tab.id === editor ? "● " : "○ "}{tab.label}{tab.id === presence.id ? " · this window" : ""}</span>
           <span className="save-time">{tab.id === editor ? "Editing" : "View only"}{tab.hidden ? " · in the background" : ""} · opened {new Date(tab.opened).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>
       </div>)}
       {role === "viewer" && <div className="save-confirm">

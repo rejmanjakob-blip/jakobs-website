@@ -220,8 +220,9 @@ describe("tabs", () => {
     const view = render(<HereNow presence={a} />);
     expect(document.title).toBe("● EDITING · Vas Hermeticum");
     expect(icon.getAttribute("href")).toMatch(/^data:image/);
-    fireEvent.click(screen.getByRole("button", { name: "2 open now, this tab: editing" }));
-    expect(screen.getByRole("region", { name: "Open tabs" })).toHaveTextContent(/2 tabs have.*● .*this tab.*Editing.*○ .*View only/);
+    expect(screen.getByRole("button", { name: "2 open now, this tab: editing" })).toHaveTextContent("Editing window");
+    fireEvent.click(screen.getByRole("button", { name: "1 window watching" }));
+    expect(screen.getByRole("region", { name: "Open tabs" })).toHaveTextContent(/2 windows have.*● .*this window.*Editing.*○ .*View only/);
     view.unmount();
     render(<HereNow presence={b} />);
     expect(document.title).toBe("Vas Hermeticum");
