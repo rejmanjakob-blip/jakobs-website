@@ -32,7 +32,8 @@ ${locked ? LOCKED : ""}
   <p class="small">${locked ? MAX_TRIES : left} ${!locked && left === 1 ? "attempt" : "attempts"} left</p>` : ""}
   <button type="submit">Open board</button>
 </form>
-${locked ? `<script>(${watch.toString()})(${Math.ceil(lockedMs)}, ${HOLD_MS}, ${MAX_TRIES});</script>` : ""}
+${locked ? `<script>try { new BroadcastChannel("glow-presence").postMessage("logout"); } catch {}</script>
+<script>(${watch.toString()})(${Math.ceil(lockedMs)}, ${HOLD_MS}, ${MAX_TRIES});</script>` : ""}
 </body></html>`;
   const headers = new Headers({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Frame-Options": "DENY" });
   if (locked) headers.set("Retry-After", String(Math.ceil(lockedMs / 1000)));

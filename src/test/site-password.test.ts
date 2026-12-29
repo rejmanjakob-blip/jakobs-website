@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { clearTries, MAX_TRIES } from "@/lib/login-lock";
-import { LOGGED_OUT } from "@/lib/presence-rules";
+import { LOGGED_OUT, SESSION_PATH } from "@/lib/presence-rules";
 import { GRACE_MS, withPassword } from "@/lib/site-password";
 
 const SITE = "https://board.test";
@@ -69,6 +69,7 @@ test("wrong passwords, made-up cookies and a changed password are refused", asyn
 test("without a password set the site is open", async () => {
   vi.stubEnv("SITE_PASSWORD", "");
   expect((await visit("/")).status).toBe(200);
+  expect((await visit(SESSION_PATH)).status).toBe(404);
 });
 
 test("three wrong passwords lock everyone out for a day, even with the right one", async () => {
@@ -97,8 +98,10 @@ test("a right password starts the count over", async () => {
 test("the third wrong password logs out every open board, after a moment to save", async () => {
   const session = sent(await signIn("test-only")).split("; ").find(c => c.startsWith("glow_session="))!;
   await signIn("nope"); await signIn("nope");
+  expect((await visit(SESSION_PATH, session)).status).toBe(204);
   expect((await visit("/_serverFn/x", session)).headers.has(LOGGED_OUT)).toBe(false);
   await signIn("nope");
+  expect((await visit(SESSION_PATH, session)).status).toBe(401);
   const last = await visit("/_serverFn/x", session);
   expect([last.status, last.headers.get(LOGGED_OUT)]).toEqual([200, "1"]);
   vi.useFakeTimers({ toFake: ["Date"] });

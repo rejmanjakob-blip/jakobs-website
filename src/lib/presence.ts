@@ -1,5 +1,5 @@
 import { cloudLeave, cloudLivePull, cloudLivePush, cloudPresence } from "@/lib/cloud-saves.functions";
-import { LOGGED_OUT, type CheckIn, type TabInfo } from "@/lib/presence-rules";
+import { LOGGED_OUT, SESSION_PATH, type CheckIn, type TabInfo } from "@/lib/presence-rules";
 
 /**
  * This tab's side of "one tab edits at a time" (rules: presence-rules.ts). Every open board checks in with the
@@ -34,6 +34,9 @@ const TYPING_MS = 10_000; // edits this recent count as still being made
 const PULL_LIMIT_MS = 8_000;
 const LAST_SAVE_MS = 10_000; // for the save before a logout
 const KEEP_MS = 3_000;
+const SESSION_MS = 3_000; // how often a board in use asks whether it is still logged in
+const SESSION_HIDDEN_MS = 15_000;
+const IN_USE_MS = 5 * 60_000; // after this the 15 s check-ins are enough (the host counts every request)
 const NEAR_MS = 100; // between live updates to tabs of this browser
 const FAR_MS = 300; // between live updates to other devices
 /** How often a watching screen looks for news from another device: [time since the last change, pause]. */
@@ -46,6 +49,19 @@ export function tabLabel(agent: string, host: string) {
   const device = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Windows/.test(agent) ? "Windows"
     : /Mac OS/.test(agent) ? "Mac" : /Linux/.test(agent) ? "Linux" : "";
   return `${browser}${device ? ` on ${device}` : ""}${/^(localhost|127\.)/.test(host) ? " (local copy)" : ""}`;
+}
+
+/** Ticks on time in background tabs too: browsers slow down a hidden page's timers, but not its worker's. */
+function steadyTimer(ms: number, tick: () => void): () => void {
+  try {
+    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: "text/javascript" }));
+    const worker = new Worker(url);
+    worker.onmessage = tick;
+    return () => { worker.terminate(); URL.revokeObjectURL(url); };
+  } catch {
+    const timer = setInterval(tick, ms);
+    return () => clearInterval(timer);
+  }
 }
 
 /** Shared by the tabs of one browser. Without storage every tab counts as its own device and goes through the cloud. */
@@ -146,6 +162,15 @@ export function createPresence(reload = () => window.location.reload()) {
     const answer = await fetch(url, init);
     if (answer.status === 401 || answer.headers.has(LOGGED_OUT)) void logOut();
     return answer;
+  };
+
+  let asked = 0, noPassword = false;
+  const askSession = async () => {
+    const now = Date.now();
+    if (stopped || noPassword || now - asked < (document.hidden ? SESSION_HIDDEN_MS : SESSION_MS) - 500) return;
+    if (!document.hidden && now - Math.max(lastInput, opened) > IN_USE_MS) return;
+    asked = now;
+    try { noPassword = (await sessionFetch(SESSION_PATH, { cache: "no-store" })).status === 404; } catch { /* Offline: asked again. */ }
   };
 
   const receive = async () => {
@@ -251,9 +276,10 @@ export function createPresence(reload = () => window.location.reload()) {
     document.addEventListener("visibilitychange", shown);
     window.addEventListener("pagehide", leave);
     window.addEventListener("pageshow", back);
+    const stopAsking = steadyTimer(SESSION_MS, () => void askSession());
     void checkIn();
     return () => {
-      leave(); stopped = true; again = false;
+      stopAsking(); leave(); stopped = true; again = false;
       inputs.forEach(name => window.removeEventListener(name, input, { capture: true }));
       document.removeEventListener("visibilitychange", shown);
       window.removeEventListener("pagehide", leave);

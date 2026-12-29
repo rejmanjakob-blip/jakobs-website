@@ -17,7 +17,7 @@ const TRIES = "glow:login:tries";
 const ANSWERS = "glow:login:answers";
 const UNLOCK = "glow:login:unlock";
 const ENDED = "glow:login:ended";
-const ENDED_CACHE_MS = 5_000; // every save and check-in asks, so the store is not asked each time
+const ENDED_CACHE_MS = 2_000; // every save and check-in asks, so the store is not asked each time
 
 // Counts a try before it is checked, so many guesses sent at once cannot slip past the limit.
 // Refused tries are not counted, so they never make a lock longer.

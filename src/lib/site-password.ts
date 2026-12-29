@@ -13,7 +13,7 @@
  */
 import { answerQuestion, clearTries, lockState, sessionsEndedAt, startLock, takeTry, unlockQuestion } from "./login-lock";
 import { loginPage } from "./login-page";
-import { LOGGED_OUT } from "./presence-rules";
+import { LOGGED_OUT, SESSION_PATH } from "./presence-rules";
 
 const PASS = "glow_pass";
 const SESSION = "glow_session";
@@ -25,8 +25,8 @@ export const GRACE_MS = 2 * 60_000; // background tabs only check in about once 
 
 export async function withPassword(request: Request, open: () => Promise<Response>): Promise<Response> {
   const password = process.env["SITE_PASSWORD"];
-  if (!password) return open();
   const url = new URL(request.url);
+  if (!password) return url.pathname === SESSION_PATH ? new Response(null, { status: 404 }) : open();
   const flags = `; Path=/; HttpOnly; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`;
 
   if (url.pathname === ASK_PATH) return ask(request).catch(() => json({ error: true }, 503));
@@ -51,12 +51,13 @@ export async function withPassword(request: Request, open: () => Promise<Respons
     return attempt.left === 0 ? closedDoor(next) : loginPage(401, { next, left: attempt.left, error: "That password is not right. Try again." });
   }
 
-  if (url.pathname.startsWith(SERVER_FN_PATH)) {
+  if (url.pathname.startsWith(SERVER_FN_PATH) || url.pathname === SESSION_PATH) {
     const issued = await sessionStart(readCookie(request, SESSION), password);
     // If the store can't be asked, the board can't reach its saves either.
     const ended = await sessionsEndedAt().catch(() => 0);
     const over = ended > 0 && issued !== null && issued <= ended;
     if (issued === null || (over && Date.now() - ended > GRACE_MS)) return new Response("Sign in again.", { status: 401, headers: { "cache-control": "no-store" } });
+    if (url.pathname === SESSION_PATH) return new Response(null, { status: over ? 401 : 204, headers: { "cache-control": "no-store" } });
     const answer = await open();
     if (!over) return answer;
     const headers = new Headers(answer.headers);

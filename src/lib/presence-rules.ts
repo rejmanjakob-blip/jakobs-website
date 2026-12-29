@@ -52,3 +52,5 @@ export function checkInTab(before: PresenceState, { action, busy, ...tab }: Chec
 
 /** Header on answers to a board whose session was ended by the login lock (site-password.ts). */
 export const LOGGED_OUT = "x-glow-logged-out";
+/** Answers 401 once the board's session is over, 404 when the site has no password. */
+export const SESSION_PATH = "/__login/session";

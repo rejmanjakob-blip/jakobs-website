@@ -87,6 +87,18 @@ describe("tabs", () => {
     expect(log).toEqual(["save, editing: false", "kept", "reload"]);
   });
 
+  it("a board in use notices the lock within seconds, without waiting for a check-in", async () => {
+    let status = 204, reloads = 0;
+    const asked = vi.fn(async () => new Response(null, { status }));
+    vi.stubGlobal("fetch", asked);
+    open({}, () => reloads++);
+    await pass(16_000);
+    expect([asked.mock.calls.length, reloads]).toEqual([5, 0]);
+    status = 401;
+    await pass(3_100);
+    expect(reloads).toBe(1);
+  });
+
   it("saves the old tab before it yields, and loads that save before the new tab edits", async () => {
     const log: string[] = [];
     let dirty = true;
