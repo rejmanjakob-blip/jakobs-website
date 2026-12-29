@@ -34,6 +34,7 @@ describe("Timer", () => {
     const page = render(<BoardTimer />);
     press("Timer");
     const field = screen.getByRole("textbox", { name: "Time" });
+    act(() => field.focus()); // as when typing for real, so that Enter also leaves the field
     fireEvent.change(field, { target: { value: "1:30" } }); fireEvent.keyDown(field, { key: "Enter" });
     pass(10_000); page.unmount(); pass(20_000);
     const again = render(<BoardTimer />);

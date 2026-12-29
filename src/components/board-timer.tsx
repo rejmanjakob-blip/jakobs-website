@@ -148,7 +148,7 @@ export function BoardTimer() {
       </div>
       <input aria-label="Time" title="25 is minutes, 1:30 is minutes and seconds" className="timer-time" autoComplete="off" readOnly={running} value={draft ?? text}
         onFocus={event => { if (!running) event.currentTarget.select(); }} onChange={event => setDraft(event.target.value)}
-        onBlur={() => { const ms = typed(); if (ms) save(ready(ms)); }} onKeyDown={event => { if (event.key === "Enter" && !running) { start(); event.currentTarget.blur(); } }} />
+        onBlur={() => { const ms = typed(); if (ms) save(ready(ms)); }} onKeyDown={event => { if (event.key === "Enter" && !running) { event.currentTarget.blur(); start(); /* leaving the field saves the time unstarted, so start last */ } }} />
       <input aria-label="Title" placeholder="Title" className="timer-name" autoComplete="off" maxLength={LONGEST_TITLE} value={timer.title}
         onChange={event => save(timer, event.target.value)} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="timer-presets" role="group" aria-label="Minutes">
