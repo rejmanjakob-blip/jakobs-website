@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ViewState } from "@/lib/board-state";
+import { sectionFocus } from "@/lib/section-focus";
 
 const clampZoom = (z: number) => Math.max(0.25, Math.min(3, z));
 const INTERACTIVE = "button, input, textarea, a, .background-photo, .bar-graph, .floating-box, .glow-box, [contenteditable]";
@@ -52,6 +53,18 @@ export function DashboardView({ view: saved, onChange: save, anchor = null, onSh
     if (anchor && stage.w && !moved.current) setArrival(centeredView(anchor, OPENING_ZOOM, stage, navOffset()));
   }, [hasAnchor, stage]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { onShow?.(view); });
+  // Zooming in on one section dims the others (styles.css, data-dimming). Set on the elements directly: shown only, never saved.
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el || !stage.w) return;
+    const pieces = [...el.querySelectorAll<HTMLElement>(".floating-box, .bar-graph, .background-photo")];
+    const focus = sectionFocus(pieces.map(p => ({ x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight,
+      kind: p.matches(".calendar-box") ? "calendar" : p.matches(".background-photo") ? "picture" : "box" })), view, { w: stage.w, h: stage.h - navOffset() });
+    pieces.forEach((p, i) => p.toggleAttribute("data-in-focus", focus?.focused[i] === true));
+    el.toggleAttribute("data-dimming", focus !== null);
+    if (focus) el.style.setProperty("--others-light", String(focus.light));
+  });
   const latest = useRef({ view, onChange }); latest.current = { view, onChange };
   const drag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
   // Touch pinch: every finger on the page is tracked (also over boxes); two fingers zoom around their midpoint.
@@ -126,7 +139,7 @@ export function DashboardView({ view: saved, onChange: save, anchor = null, onSh
       const d = drag.current; if (d && d.id === e.pointerId) onChange({ ...view, x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y });
     }}
     onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}>
-    <div data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, calc(${view.y}px + var(--nav-h, 0px))) scale(${view.zoom})`, "--board-zoom": view.zoom } as React.CSSProperties}>
+    <div ref={frame} data-tab-background aria-label="Dashboard frame" className="absolute inset-0 flex flex-col" style={{ transformOrigin: "0 0", transform: `translate(${view.x}px, calc(${view.y}px + var(--nav-h, 0px))) scale(${view.zoom})`, "--board-zoom": view.zoom } as React.CSSProperties}>
       {children}
     </div>
     {/* Pinned controls: stay on the right edge while the page pans and zooms. */}

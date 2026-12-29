@@ -610,3 +610,10 @@ html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([d
   .board-tabs { order: 1; flex: 0 0 100%; }
   .domain-rings { top: calc(var(--nav-h, 80px) + 8px); }
 }
+
+/* Zoomed in on one section (dashboard-view.tsx): the others fade to --others-light, two fifths at the least. A box being pointed at
+   or typed in stays lit. Boxes darken so they stay solid; pictures fade instead, which costs nothing while their rings spin. */
+.board-fixed :is(.floating-box, .bar-graph) { transition: filter 350ms ease-out; }
+.board-fixed .background-photo { transition: opacity 350ms ease-out; }
+[data-dimming] :is(.floating-box, .bar-graph):not([data-in-focus], :hover, :focus-within) { filter: brightness(var(--others-light)); }
+[data-dimming] .background-photo:not([data-in-focus], .is-selected, :focus-within) { opacity: var(--others-light); }
