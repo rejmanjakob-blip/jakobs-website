@@ -10,6 +10,9 @@ const INTERACTIVE = "button, input, textarea, a, .background-photo, .bar-graph, 
 /** False in a view-only tab: panning and zooming still work there, but are only shown, not saved. */
 export const CanEditContext = createContext(true);
 
+/** How far in a tab with a spinning circle opens, wherever its zoom was left: a fixed level, so openings never add up. */
+export const OPENING_ZOOM = 0.425;
+
 type Point = { x: number; y: number };
 /** The view that puts a page point in the middle of the stage (the area under the top bar). */
 export const centeredView = (anchor: Point, zoom: number, stage: { w: number; h: number }, nav: number): ViewState =>
@@ -17,7 +20,7 @@ export const centeredView = (anchor: Point, zoom: number, stage: { w: number; h:
 
 /**
  * Pans and zooms an entire dashboard page; everything inside moves together.
- * With an anchor (the big spinning circle) the page opens with that point centre stage, and the zoom buttons
+ * With an anchor (the big spinning circle) the page opens at OPENING_ZOOM with that point centre stage, and the zoom buttons
  * grow and shrink around it. Opening only changes what is shown; the view is saved once the user moves the page.
  */
 export function DashboardView({ view: saved, onChange: save, anchor = null, onShow, children, overlay, controls }: { view: ViewState; onChange: (view: ViewState) => void; anchor?: Point | null; onShow?: (view: ViewState) => void; children: ReactNode; overlay?: ReactNode; controls?: ReactNode }) {
@@ -46,8 +49,8 @@ export function DashboardView({ view: saved, onChange: save, anchor = null, onSh
   // Centred on opening, on a window resize, and once the circle is found, but not while its picture is dragged.
   const hasAnchor = anchor !== null;
   useLayoutEffect(() => {
-    if (anchor && stage.w && !moved.current) setArrival(centeredView(anchor, saved.zoom, stage, navOffset()));
-  }, [hasAnchor, stage, saved.zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (anchor && stage.w && !moved.current) setArrival(centeredView(anchor, OPENING_ZOOM, stage, navOffset()));
+  }, [hasAnchor, stage]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { onShow?.(view); });
   const latest = useRef({ view, onChange }); latest.current = { view, onChange };
   const drag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
