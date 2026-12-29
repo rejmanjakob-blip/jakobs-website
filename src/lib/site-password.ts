@@ -56,6 +56,10 @@ export async function withPassword(request: Request, open: () => Promise<Respons
     // If the store can't be asked, the board can't reach its saves either.
     const ended = await sessionsEndedAt().catch(() => 0);
     const over = ended > 0 && issued !== null && issued <= ended;
+    if (over && Date.now() - ended > GRACE_MS) {
+      const answer = await closeOldPage(request);
+      if (answer) return answer;
+    }
     if (issued === null || (over && Date.now() - ended > GRACE_MS)) return new Response("Sign in again.", { status: 401, headers: { "cache-control": "no-store" } });
     if (url.pathname === SESSION_PATH) return new Response(null, { status: over ? 401 : 204, headers: { "cache-control": "no-store" } });
     const answer = await open();
@@ -74,6 +78,19 @@ export async function withPassword(request: Request, open: () => Promise<Respons
   headers.append("Set-Cookie", `${PASS}=; Max-Age=0${flags}`);
   headers.set("cache-control", "no-store"); // a kept copy would open without the password
   return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
+}
+
+/**
+ * Pages opened before 2026-12-29 don't know they can be logged out and would keep the board on screen. They do draw the
+ * list of open tabs from their check-in, so a list that can't be drawn makes them drop the board for their error page,
+ * whose "Go home" leads here. Newer pages only look at the 401. Unsaved edits are already in the device's drafts.
+ */
+async function closeOldPage(request: Request): Promise<Response | null> {
+  if (request.method !== "POST") return null;
+  const body = await request.text().catch(() => "");
+  const id = /"([0-9a-f]{32})"/.exec(body)?.[1];
+  if (!id || body.length > 2000 || !body.includes('"busy"') || !body.includes('"opened"')) return null;
+  return json({ result: { editor: id, want: "", tabs: { length: { closed: true } } } }, 401);
 }
 
 /** When a session was made; null when it is not a real one. Sessions from before they carried a time count as oldest. */

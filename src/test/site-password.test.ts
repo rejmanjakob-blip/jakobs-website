@@ -107,6 +107,10 @@ test("the third wrong password logs out every open board, after a moment to save
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.now() + GRACE_MS + 1000);
   expect((await visit("/_serverFn/x", session)).status).toBe(401);
+  // Pages too old to know about logging out get a list of tabs they can't draw.
+  const id = "a".repeat(32);
+  const old = await withPassword({ url: `${SITE}/_serverFn/x`, method: "POST", headers: { get: () => session }, text: async () => `{"id":"${id}","busy":1,"opened":2}` } as unknown as Request, open);
+  expect([old.status, (await old.json()).result]).toEqual([401, { editor: id, want: "", tabs: { length: { closed: true } } }]);
   // Lifting the lock doesn't bring the old session back; signing in again does.
   await clearTries();
   expect((await visit("/_serverFn/x", session)).status).toBe(401);
