@@ -194,6 +194,7 @@ export function createPresence(reload = () => window.location.reload()) {
     }
   };
 
+  let onMail: (messages: string[]) => void = () => {};
   const apply = (answer: { editor: string; want: string; tabs: TabInfo[] }, sent: Action) => {
     const mine = answer.editor === id, { role } = state;
     set({ tabs: answer.tabs, editor: answer.editor });
@@ -226,7 +227,8 @@ export function createPresence(reload = () => window.location.reload()) {
         reportedBusy = busy();
         const answer = await cloudPresence({ data: { id, browser, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent }, fetch: sessionFetch });
         if (stopped) break;
-        if (!answer) set({ role: "off", tabs: null, asking: "" }); else apply(answer, sent);
+        if (!answer) set({ role: "off", tabs: null, asking: "" });
+        else { apply(answer, sent); if (answer.mail?.length) onMail(answer.mail); }
       } catch {
         if (stopped) break;
         if (!next && (sent === "yield" || sent === "cancel")) next = sent;
@@ -292,6 +294,9 @@ export function createPresence(reload = () => window.location.reload()) {
 
   return {
     id, start,
+    /** Messages other tabs left for this one, brought by its check-ins (mirror-link.ts). */
+    mail: (listener: typeof onMail) => { onMail = listener; },
+    sameBrowser: (tab: string) => state.tabs?.find(t => t.id === tab)?.browser === browser,
     get: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     canEdit: () => state.role === "editor" || state.role === "unknown" || state.role === "off",

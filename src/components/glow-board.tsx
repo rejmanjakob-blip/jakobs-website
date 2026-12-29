@@ -6,6 +6,8 @@ import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroun
 import { BoardSaveMenu } from "@/components/board-save-menu";
 import { HereNow, TakeoverPrompt } from "@/components/presence-bar";
 import { createPresence } from "@/lib/presence";
+import { createMirror } from "@/lib/mirror-link";
+import { MirrorView } from "@/components/mirror-view";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
 import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, onlyTabDiffers, type BoardState, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
@@ -29,7 +31,8 @@ export function GlowBoard() {
   // One tab edits at a time (lib/presence.ts). Every change a person makes goes through edit(); in a view-only tab
   // it changes nothing and offers to take over. Loading, merging and switching tabs use setBoard directly.
   const [presence] = useState(createPresence);
-  useEffect(() => presence.start(), [presence]);
+  const [mirror] = useState(() => createMirror(presence));
+  useEffect(() => { const leave = presence.start(), end = mirror.start(); return () => { end(); leave(); }; }, [presence, mirror]);
   const canEdit = useSyncExternalStore(presence.subscribe, presence.canEdit, presence.canEdit);
   const edit = useCallback((update: (state: BoardState) => BoardState) => {
     if (!presence.canEdit()) { presence.ask(); return false; }
@@ -191,7 +194,7 @@ export function GlowBoard() {
   const jump = useMemo(() => ({ targets: places.targets, open: openPlace }), [places, openPlace]);
   const activeCode = active !== null && board.activeSubtab !== null ? board.dashboards[active]?.subTabs[board.activeSubtab]?.title.trim().toUpperCase() : undefined;
   const backTo = activeCode ? places.homes.get(activeCode) : undefined;
-  return <CanEditContext.Provider value={canEdit}><MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><JumpContext.Provider value={jump}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground"
+  return <><CanEditContext.Provider value={canEdit}><MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><JumpContext.Provider value={jump}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground"
     onClickCapture={event => {
       // Ask before the file picker opens, not after a picture was chosen.
       if (canEdit || !(event.target instanceof Element) || !event.target.closest(".pinned-inserts, .home-moon")) return;
@@ -244,7 +247,7 @@ export function GlowBoard() {
       <Button variant="outline" aria-label={allMuted ? "Allow video sound" : "Turn off all video sound"} aria-pressed={allMuted} title={allMuted ? "All sound is off: click to allow sound" : "Sound allowed: click to silence videos and the timer"}
         className="glow-button h-6 w-7 shrink-0 p-[3px] bg-background text-foreground hover:bg-background hover:text-foreground" onClick={toggleAllMuted}>
         {allMuted ? <VolumeX strokeWidth={1.5} /> : <Volume2 strokeWidth={1.5} />}</Button>
-      <HereNow presence={presence} />
+      <HereNow presence={presence} onFollow={mirror.follow} />
       <BoardSaveMenu presence={presence} snapshot={board} onRestore={restoreBoard} onMerge={mergeBoard} />
       <Button variant="outline" aria-label="How to use" title="How to use" aria-expanded={helpOpen} data-no-subtab-prompt
         className="glow-button h-8 w-8 shrink-0 p-0 [&_svg]:size-8 bg-background text-foreground hover:bg-background hover:text-foreground" onClick={() => { setNextOpen(false); setHelpOpen(v => !v); }}><CircleHelp strokeWidth={1.25} /></Button>
@@ -304,7 +307,8 @@ export function GlowBoard() {
     <BoardTimer />
     <HudRings />
     <GlitchMark />
-  </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider></CanEditContext.Provider>;
+  </div></JumpContext.Provider></BoardLinesContext.Provider></SoundContext.Provider></MediaHiddenContext.Provider></CanEditContext.Provider>
+  <MirrorView mirror={mirror} presence={presence} board={board} /></>;
 }
 
 /** Returns the previous value while `key(value)` is unchanged, so memoized children and context readers can skip work. */

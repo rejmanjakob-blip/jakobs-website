@@ -651,3 +651,13 @@ html:not([data-board-ready]) .board-shell > :not(.board-navigation), html:not([d
 @media (pointer: coarse) { .timer-presets button { height: 40px; font-size: 14px; } }
 /* Phones: the spinning rings and zoom buttons fill the bottom row, so the timer sits just above them. */
 @media (max-width: 767px) { .timer-title { max-width: calc(100vw - 150px); } .board-timer { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 40px); } .jump-back { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px); } }
+
+/* Follow (mirror-view.tsx): this screen shows the working one, scaled to fit. */
+.mirror-view { position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; background: #000; touch-action: none; cursor: default; user-select: none; }
+.mirror-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mirror-stage iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+.mirror-pointer { position: absolute; left: 0; top: 0; pointer-events: none; transition: transform 45ms linear; }
+.mirror-pointer svg { display: block; width: 16px; height: 22px; }
+.mirror-pointer[data-down]::after { content: ""; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 1.5px solid #fff; border-radius: 50%; }
+.mirror-pointer[data-finger] { transition: none; }
+.mirror-note { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 6px 12px; background: #000; border: 1px solid #fff; color: #fff; font-size: 12px; text-align: center; pointer-events: none; }

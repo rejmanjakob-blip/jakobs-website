@@ -19,7 +19,7 @@ function useEditingMark(editing: boolean) {
 }
 
 /** Top bar: how many tabs have the board open and whether this one edits; click for the list. Its own component, so news never re-renders the board. */
-export function HereNow({ presence }: { presence: PresenceStore }) {
+export function HereNow({ presence, onFollow }: { presence: PresenceStore; onFollow?: () => void }) {
   const { tabs, role, editor, lostTo } = usePresence(presence);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -35,7 +35,7 @@ export function HereNow({ presence }: { presence: PresenceStore }) {
   }, [open]);
   if (!tabs) return null;
   const mode = editing ? "editing" : role === "receiving" ? "taking over…" : "view only";
-  return <div ref={root} data-here-now data-no-subtab-prompt className="board-save">
+  return <><div ref={root} data-here-now data-no-subtab-prompt className="board-save">
     <Button variant="outline" className="glow-button h-6 gap-1 px-1.5 text-[11px] font-normal" aria-expanded={open} aria-label={`${tabs.length} open now, this tab: ${mode}`}
       title="Tabs and devices with the board open right now. Click to see them." onClick={() => setOpen(v => !v)}>
       <span aria-hidden="true" className={`size-1.5 rounded-full border border-current ${editing ? "bg-current" : ""}`} />{tabs.length}<span className="sr-only sm:not-sr-only">here · {mode}</span>
@@ -50,7 +50,9 @@ export function HereNow({ presence }: { presence: PresenceStore }) {
         <Button variant="outline" className="glow-button h-6 px-1.5 text-[10px]" onClick={() => { setOpen(false); presence.takeOver(); }}>Edit in this tab</Button>
       </div>}
     </section>}
-  </div>;
+  </div>
+  {role === "viewer" && onFollow && <Button variant="outline" data-no-subtab-prompt className="glow-button h-6 shrink-0 px-1.5 text-[11px] font-normal"
+    title="Show exactly what is on the screen you are working on" onClick={onFollow}>Follow</Button>}</>;
 }
 
 /** Asks before moving editing to this tab, and shows the wait while the other tab saves. */

@@ -132,6 +132,17 @@ export const cloudLivePull = createServerFn({ method: "POST" }).inputValidator(l
   return live && live.key !== seen ? live : null;
 });
 
+// Small messages from one tab to another: how a mirroring screen finds the working one (mirror-link.ts), and the way
+// the mirror itself travels when the two devices can't reach each other directly.
+const mailKey = (id: string) => `glow:mail:${id}`;
+export const cloudMail = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ to: tabId.optional(), messages: z.array(z.string().max(300_000)).max(40).optional(), take: tabId.optional() }))
+  .handler(async ({ data }) => {
+    const { pipeline, redis } = await server();
+    if (data.to && data.messages?.length) await pipeline([["RPUSH", mailKey(data.to), ...data.messages], ["PEXPIRE", mailKey(data.to), 60_000]]);
+    return data.take ? (await redis<string[] | null>(["LPOP", mailKey(data.take), 20])) ?? [] : [];
+  });
+
 /** A closing page takes itself out of the list, and gives up editing. */
 export const cloudLeave = createServerFn({ method: "POST" }).inputValidator(tabId).handler(async ({ data: id }) => {
   await updatePresence({ id, label: "", hidden: true, opened: 0, busy: false, action: "leave" });
@@ -142,5 +153,8 @@ export const cloudPresence = createServerFn({ method: "POST" })
   .inputValidator(z.object({ id: tabId, browser: z.string().max(40).optional(), label: z.string().max(60), hidden: z.boolean(), opened: z.number().int().min(0), busy: z.boolean(), action: z.enum(["", "take", "yield", "cancel"]) }))
   .handler(async ({ data }) => {
     const state = await updatePresence(data);
-    return state && { editor: state.editor, want: state.want, tabs: state.tabs };
+    if (!state) return null;
+    // The working screen hears here that another one wants to mirror it.
+    const mail = state.editor === data.id && state.tabs.length > 1 ? await (await server()).redis<string[] | null>(["LPOP", mailKey(data.id), 30]).catch(() => null) : null;
+    return { editor: state.editor, want: state.want, tabs: state.tabs, mail };
   });
