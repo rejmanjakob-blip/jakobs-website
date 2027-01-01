@@ -37,3 +37,4 @@
 # Later ideas
 
 - [ ] Streams (live updates and Follow on a watching screen) shut off by themselves after 7 days. Potential; the user asked on 2027-01-01 to keep it noted for later.
+- [ ] Timer records the daily 4 hours of skill work, so progress can be tracked over time. In the user's words (2027-01-01): "daily 4 hours work skill recording of the clock timer, so i can keep track of my progress, but that's more of a cubic measurement". What "cubic" measures is still open: ask before building. Today the timer keeps no history and lives only on each device.
