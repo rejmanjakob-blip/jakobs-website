@@ -1,4 +1,4 @@
-import { withTabIds, type BoardState } from "@/lib/board-state";
+import { archivesLast, withTabIds, type BoardState } from "@/lib/board-state";
 
 /**
  * Merging edits from several open boards. Three-way: "base" is the version both sides started from.
@@ -133,7 +133,7 @@ export function mergeText(base: string, mine: string, theirs: string): string {
 /** Combines this browser's board with another browser's save of the same slot. */
 export function mergeBoards(baseBoard: BoardState, mineBoard: BoardState, theirsBoard: BoardState): BoardState {
   const base = withTabIds(baseBoard), mine = withTabIds(mineBoard), theirs = withTabIds(theirsBoard);
-  const dashboards = merge3(base.dashboards, mine.dashboards, theirs.dashboards) as BoardState["dashboards"];
+  const dashboards = archivesLast(merge3(base.dashboards, mine.dashboards, theirs.dashboards) as BoardState["dashboards"]);
   // Which tab is open stays per browser, even when tabs before it were added, moved or removed.
   const parent = mine.active === null ? undefined : mine.dashboards[mine.active];
   const child = mine.activeSubtab === null ? undefined : parent?.subTabs[mine.activeSubtab];

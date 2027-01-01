@@ -2,14 +2,14 @@ import { createContext, memo, useContext, useEffect, useRef, useState } from "re
 import { createPortal, flushSync } from "react-dom";
 import { ChecklistParagraph } from "@/components/checklist-paragraph";
 import { Button } from "@/components/ui/button";
-import type { BoardState, LedgerBoxState } from "@/lib/board-state";
+import { isArchive, liveTabs, type BoardState, type LedgerBoxState } from "@/lib/board-state";
 
 type Line = { key: string; value: string };
 /** Every dashboard-box line on the whole board, so a summary line (e.g. "A1") can add up its sub-lines (A1.1, A1.2 …). */
 export const BoardLinesContext = createContext<Line[]>([]);
 
 export function boardLines(board: BoardState): Line[] {
-  return board.dashboards.flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => isCalendar(l) ? [] : l.rows));
+  return liveTabs(board.dashboards).flatMap(d => [d, ...d.subTabs]).flatMap(d => d.ledgers.flatMap(l => isCalendar(l) ? [] : l.rows));
 }
 
 /** A calendar box, also one saved before the calendar flag was kept (all its lines are dates). */
@@ -105,12 +105,17 @@ export type TabPlace = { parent: number; child: number | null };
  */
 export function jumpPlaces(board: BoardState, lines: Line[]) {
   const targets = new Map<string, TabPlace>(), homes = new Map<string, TabPlace>();
-  board.dashboards.forEach((d, parent) => {
+  liveTabs(board.dashboards).forEach((d, parent) => {
     d.subTabs.forEach((s, child) => { const code = s.title.trim().toUpperCase(); if (code && !targets.has(code)) targets.set(code, { parent, child }); });
     [d, ...d.subTabs].forEach((page, i) => page.ledgers.forEach(l => l.rows.forEach(r => {
       const code = summaryCode(r.key).toUpperCase();
       if (code && !homes.has(code) && netOf(r.key, lines)) homes.set(code, { parent, child: i === 0 ? null : i - 1 });
     })));
+  });
+  // A rendition's box opens the old tab with the same id; its way back is the tab holding that box (the current one first).
+  board.dashboards.forEach((d, parent) => {
+    if (isArchive(d)) d.subTabs.forEach((old, child) => { if (old.id) targets.set(old.id, { parent, child }); });
+    [d, ...d.subTabs].forEach((page, i) => page.notes.forEach(note => { if (note.id.startsWith("rendition-") && !homes.has(note.id)) homes.set(note.id, { parent, child: i === 0 ? null : i - 1 }); }));
   });
   return { targets, homes };
 }

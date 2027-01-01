@@ -1,4 +1,4 @@
-import type { BoardState, DashboardState } from "@/lib/board-state";
+import { liveTabs, type BoardState, type DashboardState } from "@/lib/board-state";
 
 export type DomainProgress = { title: string; percent: number; counted: number };
 type Metric = { value: number; boxMode?: boolean | undefined; boxTotal?: number | undefined; boxFilled?: boolean[] | undefined };
@@ -15,7 +15,7 @@ export function metricPercent(box: Metric): number | null {
 
 /** Read-only overview: average completion of every metric box in each parent tab and its subtabs. */
 export function domainProgress(board: BoardState): DomainProgress[] {
-  return board.dashboards.map(parent => {
+  return liveTabs(board.dashboards).map(parent => {
     const pages: DashboardState[] = [parent, ...parent.subTabs];
     const percents = pages.flatMap(page => [...page.items, ...page.bars].map(metricPercent)).filter((p): p is number => p !== null);
     const percent = percents.length ? percents.reduce((sum, p) => sum + p, 0) / percents.length : 0;

@@ -1,5 +1,5 @@
 import { dayKey, isCalendar } from "@/components/ledger-box";
-import type { BoardState, DashboardState } from "@/lib/board-state";
+import { liveTabs, type BoardState, type DashboardState } from "@/lib/board-state";
 
 /**
  * "Up next": every checklist line on the board, gathered from where it was written. Nothing is stored here;
@@ -44,7 +44,7 @@ function pageTasks(page: DashboardState, parent: number, child: number | null, d
 
 /** Today's calendar lines first, then each domain's tasks (its subtabs included). Groups without tasks are left out. */
 export function taskGroups(board: BoardState, now: Date): { today: Task[]; domains: TaskGroup[] } {
-  const all = (day: string | null) => board.dashboards.map((parent, i) =>
+  const all = (day: string | null) => liveTabs(board.dashboards).map((parent, i) =>
     [...pageTasks(parent, i, null, day), ...parent.subTabs.flatMap((sub, j) => pageTasks(sub, i, j, day))]);
   return {
     today: all(dayKey(now)).flat(),

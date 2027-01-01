@@ -61,7 +61,16 @@ export function withTabIds<S extends { id?: string | undefined }, B extends { da
   };
   return { ...board, dashboards: board.dashboards.map((d, i) => ({ ...d, id: idFor(d.id, `tab-${i}`), subTabs: d.subTabs.map((sub, j) => ({ ...sub, id: idFor(sub.id, `tab-${i}-${j}`) })) })) };
 }
-export const boardSchema = z.object({ active: z.number().int().min(0).max(MAX_PARENTS_ - 1).nullable(), activeSubtab: z.number().int().min(0).max(MAX_SUBTABS * 2 - 1).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) }).transform(board => withTabIds(board));
+/** Hidden tabs that keep completed renditions (lib/rendition.ts) as their subtabs. They always come after the tabs in the top bar. */
+export const isArchive = (tab: { id?: string | undefined }) => tab.id?.startsWith("renditions-") === true;
+export const liveTabs = <D extends { id?: string | undefined }>(tabs: D[]): D[] => tabs.filter(tab => !isArchive(tab));
+export const archivesLast = <D extends { id?: string | undefined }>(tabs: D[]): D[] => [...liveTabs(tabs), ...tabs.filter(isArchive)];
+/** An older page shows archives as normal tabs and may add or move tabs after them. */
+function sortArchives<B extends { active: number | null; dashboards: { id?: string | undefined }[] }>(board: B): B {
+  const dashboards = archivesLast(board.dashboards);
+  return { ...board, dashboards, active: board.active === null ? null : Math.max(0, dashboards.indexOf(board.dashboards[board.active]!)) };
+}
+export const boardSchema = z.object({ active: z.number().int().min(0).max(MAX_PARENTS_ - 1).nullable(), activeSubtab: z.number().int().min(0).max(MAX_SUBTABS * 2 - 1).nullable().default(null), homePhotos: z.array(photoSchema), homeView: z.object({ zoom: z.number().min(0.25).max(3), x: z.number(), y: z.number() }).default({ zoom: 1, x: 0, y: 0 }), dashboards: z.array(dashboardSchema).min(1).max(MAX_PARENTS_) }).transform(board => sortArchives(withTabIds(board)));
 export const MAX_PARENTS = 30;
 /**
  * Version of the saved board's shape. Raise it whenever boards gain data that an older page would silently
@@ -70,8 +79,9 @@ export const MAX_PARENTS = 30;
  */
 export const BOARD_FORMAT = 5; // 3 = up to 10 subtabs per parent; 4 = dashboard boxes can hide their total; 5 = tabs have ids
 export function addParent(board: BoardState): BoardState {
-  if (board.dashboards.length >= MAX_PARENTS) return board;
-  return { ...board, active: board.dashboards.length, activeSubtab: null, dashboards: [...board.dashboards, { ...newDashboard(), subTabs: [] }] };
+  const live = liveTabs(board.dashboards);
+  if (live.length >= MAX_PARENTS) return board;
+  return { ...board, active: live.length, activeSubtab: null, dashboards: [...live, { ...newDashboard(), subTabs: [] }, ...board.dashboards.filter(isArchive)] };
 }
 export type BoardState = z.infer<typeof boardSchema>;
 export type DashboardState = z.infer<typeof dashboardContentSchema>;
@@ -96,7 +106,7 @@ export function newDashboard(): DashboardState {
 }
 export function addSubtab(board: BoardState): BoardState {
   const parent = board.active === null ? undefined : board.dashboards[board.active];
-  if (!parent || parent.subTabs.length >= MAX_SUBTABS) return board;
+  if (!parent || isArchive(parent) || parent.subTabs.length >= MAX_SUBTABS) return board;
   return { ...board, activeSubtab: parent.subTabs.length, dashboards: board.dashboards.map((dashboard, index) => index === board.active ? { ...dashboard, subTabs: [...dashboard.subTabs, newDashboard()] } : dashboard) };
 }
 
@@ -138,7 +148,7 @@ export function removeSubtab(board: BoardState, parent: number, child: number): 
 
 /** Delete a parent tab and its sub tabs; at least one tab always stays. Opening a later tab keeps it open. */
 export function removeParent(board: BoardState, index: number): BoardState {
-  if (board.dashboards.length <= 1 || !board.dashboards[index]) return board;
+  if (liveTabs(board.dashboards).length <= 1 || !board.dashboards[index]) return board;
   const active = board.active === null ? null : board.active === index ? null : board.active > index ? board.active - 1 : board.active;
   return { ...board, active, activeSubtab: board.active === index ? null : board.activeSubtab, dashboards: board.dashboards.filter((_, i) => i !== index) };
 }
@@ -162,7 +172,7 @@ export function applyResets(board: BoardState, now: Date): BoardState | null {
     const subTabs = d.subTabs?.map(resetDashboard);
     return { ...d, notes, bars, ...(subTabs ? { subTabs } : {}) };
   };
-  const dashboards = board.dashboards.map(resetDashboard);
+  const dashboards = board.dashboards.map(tab => isArchive(tab) ? tab : resetDashboard(tab));
   return changed ? { ...board, dashboards } : null;
 }
 
@@ -177,6 +187,6 @@ export function nextResetTime(board: BoardState, now: Date): Date | null {
     }
     d.subTabs?.forEach(visit);
   };
-  board.dashboards.forEach(visit);
+  liveTabs(board.dashboards).forEach(visit);
   return soonest;
 }

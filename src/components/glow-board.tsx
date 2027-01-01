@@ -9,7 +9,7 @@ import { createPresence } from "@/lib/presence";
 import { createMirror } from "@/lib/mirror-link";
 import { MirrorView } from "@/components/mirror-view";
 import { BarGraphs, InsertGraph, newBarGraph } from "@/components/bar-graphs";
-import { MAX_SUBTABS, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, onlyTabDiffers, type BoardState, type DashboardState } from "@/lib/board-state";
+import { MAX_SUBTABS, isArchive, liveTabs, applyResets, nextResetTime, addParent, MAX_PARENTS, addSubtab, removeParent, removeSubtab, reorderParent, reorderSubtab, initialBoard, newDashboard, onlyTabDiffers, type BoardState, type DashboardState } from "@/lib/board-state";
 import { useTabDrag } from "@/hooks/use-tab-drag";
 import { useSubtabPrompt } from "@/hooks/use-subtab-prompt";
 import { HomePhotoScene } from "@/components/home-photo-scene";
@@ -17,7 +17,7 @@ import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertCalendar, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
 import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newCalendarBox, newLedgerBox, newLongCalendarBox, type TabPlace } from "@/components/ledger-box";
 import { CanEditContext, DashboardView } from "@/components/dashboard-view";
-import { nextRendition } from "@/lib/rendition";
+import { completeRendition, nextNumber, renditionNumber } from "@/lib/rendition";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
 import { BoardTimer } from "@/components/board-timer";
@@ -140,7 +140,9 @@ export function GlowBoard() {
     dashboards: previous.dashboards.map((item, i) => i !== index ? item : child === null ? { ...item, ...update(item) } : { ...item, subTabs: item.subTabs.map((entry, j) => j === child ? update(entry) : entry) }),
   })), [edit]);
   const setActive = (active: number | null, activeSubtab: number | null = null) => setBoard(previous => ({ ...previous, active, activeSubtab }));
-  const subtabPrompt = useSubtabPrompt(active !== null);
+  const subtabPrompt = useSubtabPrompt(active !== null && !isArchive(board.dashboards[active] ?? {}));
+  const [renditionPrompt, setRenditionPrompt] = useState<{ parent: number; child: number | null; at: { x: number; y: number } } | null>(null);
+  const askRendition = useCallback((parent: number, child: number | null, at: { x: number; y: number }) => setRenditionPrompt({ parent, child, at }), []);
   const [hoveredParent, setHoveredParent] = useState<number | null>(null);
   const [pinnedParent, setPinnedParent] = useState<number | null>(null);
   const menuParent = pinnedParent ?? hoveredParent;
@@ -183,7 +185,7 @@ export function GlowBoard() {
     const id = setTimeout(() => document.addEventListener("pointerdown", dismiss));
     return () => { clearTimeout(id); document.removeEventListener("pointerdown", dismiss); };
   }, [parentPrompt]);
-  const titles = board.dashboards.map(dashboard => dashboard.title);
+  const titles = liveTabs(board.dashboards).map(dashboard => dashboard.title);
   // Derived views keep the same identity until their content really changes, so typing in one box doesn't
   // redraw Home (98 pictures) or every dashboard box on every tab.
   const domains = useStable(useMemo(() => domainProgress(board), [board])); // live, read-only overview for home
@@ -193,7 +195,8 @@ export function GlowBoard() {
   const openDomain = useCallback((index: number) => setBoard(previous => ({ ...previous, active: index, activeSubtab: null })), []);
   const openPlace = useCallback((place: TabPlace) => setBoard(previous => ({ ...previous, active: place.parent, activeSubtab: place.child })), []);
   const jump = useMemo(() => ({ targets: places.targets, open: openPlace }), [places, openPlace]);
-  const activeCode = active !== null && board.activeSubtab !== null ? board.dashboards[active]?.subTabs[board.activeSubtab]?.title.trim().toUpperCase() : undefined;
+  const oldTab = active !== null && board.activeSubtab !== null && isArchive(board.dashboards[active] ?? {}) ? board.dashboards[active]?.subTabs[board.activeSubtab]?.id : undefined;
+  const activeCode = oldTab ?? (active !== null && board.activeSubtab !== null ? board.dashboards[active]?.subTabs[board.activeSubtab]?.title.trim().toUpperCase() : undefined);
   const backTo = activeCode ? places.homes.get(activeCode) : undefined;
   return <><CanEditContext.Provider value={canEdit}><MediaHiddenContext.Provider value={hideMedia}><SoundContext.Provider value={sound}><BoardLinesContext.Provider value={lines}><JumpContext.Provider value={jump}><div className="board-shell flex flex-col overflow-hidden bg-background text-foreground"
     onClickCapture={event => {
@@ -279,6 +282,17 @@ export function GlowBoard() {
       {parentPrompt.stage === 1 && parentPrompt.index === titles.length - 1 && titles.length < MAX_PARENTS &&
         <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => { edit(addParent); setParentPrompt(null); }}>add a tab instead</Button>}
     </div>}
+    {renditionPrompt && (() => {
+      const { parent, child, at } = renditionPrompt, tab = board.dashboards[parent], page = child === null ? tab : tab?.subTabs[child];
+      return page && <div data-no-subtab-prompt role="dialog" aria-modal="false" aria-labelledby="rendition-title" className="subtab-prompt glow-box">
+        <p id="rendition-title">save as completed rendition {nextNumber(page)}?</p>
+        <p className="text-[10px]">everything here is kept and opens from its box; this tab starts over empty{child === null && (tab?.subTabs.length ?? 0) > 0 ? ". Its sub tabs stay as they are" : ""}</p>
+        <div className="flex justify-center gap-3">
+          <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => { edit(previous => completeRendition(previous, parent, child, at)); setRenditionPrompt(null); }}>Yes</Button>
+          <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => setRenditionPrompt(null)}>No</Button>
+        </div>
+      </div>;
+    })()}
     {deletePrompt && <div data-no-subtab-prompt role="dialog" aria-modal="false" aria-labelledby="delete-subtab-title" className="subtab-prompt glow-box">
       <p id="delete-subtab-title">{deletePrompt.stage === 1 ? "delete sub tab?" : "are you sure?"}</p>
       <div className="flex justify-center gap-3">
@@ -295,14 +309,14 @@ export function GlowBoard() {
     {board.dashboards.map((parent, index) => <div key={index} className={active === index ? "flex min-h-0 flex-1 flex-col" : "hidden"} hidden={active !== index}>
       <div role="tabpanel" id={`board-panel-${index}`} aria-labelledby={`board-tab-${index}`} hidden={board.activeSubtab !== null}
         className={board.activeSubtab === null ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-        {showPage(pageKey(index, null), active === index && board.activeSubtab === null) && <Dashboard state={parent} index={index} child={null} onUpdate={updateDashboard} />}
+        {showPage(pageKey(index, null), active === index && board.activeSubtab === null) && <Dashboard state={parent} index={index} child={null} onUpdate={updateDashboard} onRendition={askRendition} />}
       </div>
       {parent.subTabs.map((subtab, child) => <div key={child} role="tabpanel" id={`board-subpanel-${index}-${child}`} aria-label={`${parent.title || "Title"} - ${subtab.title || "Title"}`}
         hidden={board.activeSubtab !== child} className={board.activeSubtab === child ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-        {showPage(pageKey(index, child), active === index && board.activeSubtab === child) && <Dashboard state={subtab} parentTitle={parent.title || "Title"} index={index} child={child} onUpdate={updateDashboard} />}
+        {showPage(pageKey(index, child), active === index && board.activeSubtab === child) && <Dashboard state={subtab} parentTitle={isArchive(parent) ? `Rendition ${renditionNumber(subtab.id)}` : parent.title || "Title"} index={index} child={child} onUpdate={updateDashboard} {...(isArchive(parent) ? {} : { onRendition: askRendition })} />}
       </div>)}
     </div>)}
-    {backTo && <button type="button" className="jump-back" aria-label={`Back to ${board.dashboards[backTo.parent]?.title || "the summary"}`} title="Back to the scoreboard" onClick={() => openPlace(backTo)}>
+    {backTo && <button type="button" className="jump-back" aria-label={`Back to ${board.dashboards[backTo.parent]?.title || "the summary"}`} title={oldTab ? "Back to the current version" : "Back to the scoreboard"} onClick={() => openPlace(backTo)}>
       <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="20" cy="20" r="17" strokeWidth="1.5" /><path d="M23 13l-7 7 7 7" strokeWidth="2" /></svg>
     </button>}
     <BoardTimer />
@@ -341,8 +355,8 @@ type Item = MetricState & { text: string };
 /** Parent tabs whose ring pictures turn on their own, ring by ring. */
 const SPINNING_TABS = new Set(["rig", "money"]);
 
-type DashboardProps = { state: DashboardState | undefined; index: number; child: number | null; onUpdate: (index: number, child: number | null, update: (state: DashboardState) => DashboardState) => boolean; parentTitle?: string };
-const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, parentTitle }: DashboardProps) {
+type DashboardProps = { state: DashboardState | undefined; index: number; child: number | null; onUpdate: (index: number, child: number | null, update: (state: DashboardState) => DashboardState) => boolean; parentTitle?: string; onRendition?: (index: number, child: number | null, at: { x: number; y: number }) => void };
+const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, parentTitle, onRendition }: DashboardProps) {
   const onChange = useCallback((update: (state: DashboardState) => DashboardState) => onUpdate(index, child, update), [onUpdate, index, child]);
   const current = state ?? EMPTY_DASHBOARD;
   const zoom = current?.view?.zoom ?? 1;
@@ -376,8 +390,8 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
         <InsertLedger onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLedgerBox(inView(), undefined, undefined, typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
         <InsertCalendar days={4} onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newCalendarBox(inView(), typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
         <InsertCalendar days={8} onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLongCalendarBox(previous.ledgers ?? [], inView(), typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
-        <Button variant="outline" aria-label="New rendition" title="New rendition (condense this tab into a small box and start its next version; Ctrl+Z undoes it)" onClick={() => onChange(previous => nextRendition(previous, inView()))}
-          className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1 [&_svg]:size-7"><Layers aria-hidden="true" strokeWidth={1.25} /></Button>
+        {onRendition && <Button variant="outline" aria-label="Complete rendition" title="Save this tab as a completed rendition and start over empty" data-no-subtab-prompt onClick={() => onRendition(index, child, inView())}
+          className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1 [&_svg]:size-7"><Layers aria-hidden="true" strokeWidth={1.25} /></Button>}
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
@@ -491,7 +505,7 @@ const HELP: [string, string][] = [
   ["Clock", "The time on the top border is your local time, set by the US Navy's master clock."],
   ["Timer", "The ring in the bottom left corner is a timer. Pick minutes or type a time (25, or 1:30), then Start. When it is up it chimes and flashes until you click it; the speaker in the top bar silences the chime. It keeps counting if you switch tabs or reload."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
-  ["Renditions", "The stacked-sheets button condenses the open tab into a small box you can read and edit, then unticks its checkboxes and sets its progress to 0. Words, amounts, graphs and pictures stay."],
+  ["Renditions", "The stacked-sheets button saves the open tab as a completed rendition and starts it over empty, with the same boxes and pictures. Click a rendition's box to open the old tab, still editable; the round arrow goes back."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];
 
