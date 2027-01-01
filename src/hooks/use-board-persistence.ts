@@ -342,7 +342,8 @@ export function useBoardPersistence(snapshot: BoardState, onRestore: (board: Boa
     const timer = window.setInterval(() => { if (Date.now() - last >= (Date.now() < busyUntil.current ? BUSY_POLL_MS : POLL_MS) - 50) void check(); }, BUSY_POLL_MS);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); window.removeEventListener("focus", check); };
+    window.addEventListener("online", check);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); window.removeEventListener("focus", check); window.removeEventListener("online", check); };
   }, []);
 
   // Warn before closing the page while a change has not been saved yet.

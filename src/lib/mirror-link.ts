@@ -1,5 +1,6 @@
 import { cloudMail } from "@/lib/cloud-saves.functions";
 import { createRecorder, type Batch, type Recorder } from "@/lib/mirror-dom";
+import { inTime, SHORT_MS } from "@/lib/in-time";
 import type { PresenceStore } from "@/lib/presence";
 
 /**
@@ -102,7 +103,7 @@ export function createMirror(presence: PresenceStore, { rtc = typeof RTCPeerConn
         let size = 0, count = 0;
         while (count < queue.length && count < 40 && (count === 0 || size + queue[count]!.length < 1_200_000)) size += queue[count++]!.length;
         const messages = queue.splice(0, count).map(text => JSON.stringify({ from: me, to, kind: "data", text } satisfies Message));
-        try { await cloudMail({ data: { to, messages } }); } catch { queue = []; leave(to); break; }
+        try { await inTime(SHORT_MS, signal => cloudMail({ data: { to, messages }, signal })); } catch { queue = []; leave(to); break; }
         await new Promise(resolve => setTimeout(resolve, RELAY_MS));
       }
       sending = false;
@@ -157,7 +158,7 @@ export function createMirror(presence: PresenceStore, { rtc = typeof RTCPeerConn
       if (taking) return;
       taking = true;
       while (!done && (relay || (pc && !pc.remoteDescription))) {
-        try { (await cloudMail({ data: { take: me } })).forEach(item => { if (!done) deliver(JSON.parse(item) as Message); }); } catch { /* Offline: the next look tries again. */ }
+        try { (await inTime(SHORT_MS, signal => cloudMail({ data: { take: me }, signal }))).forEach(item => { if (!done) deliver(JSON.parse(item) as Message); }); } catch { /* Offline: the next look tries again. */ }
         await new Promise(resolve => setTimeout(resolve, relay && state.live ? RELAY_MS : 1_000));
       }
       taking = false;

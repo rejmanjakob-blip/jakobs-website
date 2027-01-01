@@ -1,5 +1,6 @@
 import { BOARD_FORMAT, boardSchema, type BoardState, type SaveSlot } from "@/lib/board-state";
 import { cloudGetPhotos, cloudList, cloudMissingPhotos, cloudPutPhoto, cloudRead, cloudStatus, cloudVersion, cloudWrite } from "@/lib/cloud-saves.functions";
+import { inTime, LONG_MS, SHORT_MS } from "@/lib/in-time";
 
 /**
  * Whole-board save slots and uploaded videos.
@@ -131,9 +132,9 @@ async function encodePhotos(snapshot: BoardState): Promise<BoardState> {
   for (const src of pictures) if (!hashOf.has(src)) { const hash = await sha256(src); hashOf.set(src, hash); photoOf.set(hash, src); }
   const unknown = [...new Set(pictures.map(src => hashOf.get(src)!))].filter(hash => !uploaded.has(hash));
   if (unknown.length) {
-    const missing = new Set(await cloudMissingPhotos({ data: unknown }));
+    const missing = new Set(await inTime(LONG_MS, signal => cloudMissingPhotos({ data: unknown, signal })));
     for (const hash of unknown) {
-      if (missing.has(hash)) await cloudPutPhoto({ data: { hash, data: photoOf.get(hash)! } });
+      if (missing.has(hash)) await inTime(LONG_MS, signal => cloudPutPhoto({ data: { hash, data: photoOf.get(hash)! }, signal }));
       uploaded.add(hash);
     }
   }
@@ -143,7 +144,7 @@ async function decodePhotos(snapshot: unknown): Promise<unknown> {
   const hashes = [...collectSources(snapshot, new Set())].filter(src => src.startsWith(PHOTO_REF)).map(src => src.slice(PHOTO_REF.length)).filter(hash => !photoOf.has(hash));
   for (let i = 0; i < hashes.length; i += 8) {
     const batch = hashes.slice(i, i + 8);
-    const found = await cloudGetPhotos({ data: batch });
+    const found = await inTime(LONG_MS, signal => cloudGetPhotos({ data: batch, signal }));
     // "" means it did not fit in this answer: ask for it again.
     hashes.push(...batch.filter((_, j) => found[j] === ""));
     batch.forEach((hash, j) => { const src = found[j]; if (src) { photoOf.set(hash, src); hashOf.set(src, hash); uploaded.add(hash); } });
@@ -160,11 +161,12 @@ function cloudBackend(mirror: Backend | null, videos: Backend): Backend {
     kind: "cloud",
     list: () => cloudList(),
     async read(slot) {
-      const row = await cloudRead({ data: slot });
+      const row = await inTime(LONG_MS, signal => cloudRead({ data: slot, signal }));
       return row ? { snapshot: await decodePhotos(JSON.parse(row.json)), version: row.version } : null;
     },
     async write(slot, snapshot, overwrite, baseVersion) {
-      const result = await cloudWrite({ data: { slot, snapshot: await encodePhotos(snapshot), overwrite, baseVersion, format: BOARD_FORMAT } });
+      const data = { slot, snapshot: await encodePhotos(snapshot), overwrite, baseVersion, format: BOARD_FORMAT };
+      const result = await inTime(LONG_MS, signal => cloudWrite({ data, signal }));
       if (!result.ok) throw result.reason === "taken" ? new SlotTakenError() : result.reason === "outdated" ? new OutdatedPageError() : new SaveConflictError();
       // Backup copy on this computer; failures here never block cloud saving.
       void mirror?.write(slot, snapshot, true, null).catch(() => {});
@@ -208,7 +210,7 @@ export const writeSave = async (slot: number, snapshot: BoardState, overwrite: b
 export async function slotVersion(slot: number) {
   const b = await backend();
   if (b.kind !== "cloud") return 0;
-  return cloudVersion({ data: slot });
+  return inTime(SHORT_MS, signal => cloudVersion({ data: slot, signal }));
 }
 export const putVideo = async (name: string, file: Blob) => (await backend()).putVideo(name, file);
 export const getVideo = async (name: string) => (await backend()).getVideo(name);

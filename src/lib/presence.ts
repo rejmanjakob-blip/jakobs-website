@@ -1,5 +1,6 @@
 import { cloudLeave, cloudLivePull, cloudLivePush, cloudPresence } from "@/lib/cloud-saves.functions";
 import { LOGGED_OUT, SESSION_PATH, type CheckIn, type TabInfo } from "@/lib/presence-rules";
+import { inTime, SHORT_MS } from "@/lib/in-time";
 
 /**
  * This tab's side of "one tab edits at a time" (rules: presence-rules.ts). Every open board checks in with the
@@ -124,7 +125,7 @@ export function createPresence(reload = () => window.location.reload()) {
   };
   let sent = 0, seen = "";
   const near = sender(NEAR_MS, () => channel !== null, message => tell({ live: message }));
-  const far = sender(FAR_MS, faraway, message => cloudLivePush({ data: { key: `${id}:${++sent}`, message } }));
+  const far = sender(FAR_MS, faraway, message => inTime(SHORT_MS, signal => cloudLivePush({ data: { key: `${id}:${++sent}`, message }, signal })));
 
   // ---- Live edits, watching another device ----
   let watching = false, lastNews = 0;
@@ -134,7 +135,7 @@ export function createPresence(reload = () => window.location.reload()) {
     lastNews = Date.now();
     while (!stopped && state.role === "viewer" && !document.hidden && state.tabs?.find(tab => tab.id === state.editor)?.browser !== browser) {
       try {
-        const news = await cloudLivePull({ data: seen });
+        const news = await inTime(SHORT_MS, signal => cloudLivePull({ data: seen, signal }));
         if (news) { seen = news.key; lastNews = Date.now(); if (news.key.startsWith(state.editor)) await link?.follow(news.message); }
       } catch { /* Offline: the next look tries again. */ }
       await sleep(WATCH.find(([since]) => Date.now() - lastNews < since)![1]);
@@ -225,7 +226,7 @@ export function createPresence(reload = () => window.location.reload()) {
       next = "";
       try {
         reportedBusy = busy();
-        const answer = await cloudPresence({ data: { id, browser, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent }, fetch: sessionFetch });
+        const answer = await inTime(SHORT_MS, signal => cloudPresence({ signal, data: { id, browser, label: tabLabel(navigator.userAgent, location.hostname), hidden: document.hidden, opened, busy: reportedBusy, action: sent }, fetch: sessionFetch }));
         if (stopped) break;
         if (!answer) set({ role: "off", tabs: null, asking: "" });
         else { apply(answer, sent); if (answer.mail?.length) onMail(answer.mail); }
