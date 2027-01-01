@@ -1,5 +1,5 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { CircleHelp, ListChecks, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
+import { CircleHelp, Layers, ListChecks, Moon, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import { MediaHiddenContext, SoundContext } from "@/components/background-photos";
 import { Button } from "@/components/ui/button";
 import { BackgroundPhotos, PhotoOptions, InsertVideo, circleCenter, useBackgroundPhotos, useBiggestCircle } from "@/components/background-photos";
@@ -17,6 +17,7 @@ import { MetricEditor, type MetricState } from "@/components/metric-editor";
 import { FloatingBoxes, InsertCalendar, InsertLedger, InsertNote, InsertProgress, newNoteBox, newProgressBox } from "@/components/floating-boxes";
 import { BoardLinesContext, JumpContext, boardLines, jumpPlaces, newCalendarBox, newLedgerBox, newLongCalendarBox, type TabPlace } from "@/components/ledger-box";
 import { CanEditContext, DashboardView } from "@/components/dashboard-view";
+import { nextRendition } from "@/lib/rendition";
 import { DomainRings, HudRings } from "@/components/hud-rings";
 import { domainProgress } from "@/lib/domain-progress";
 import { BoardTimer } from "@/components/board-timer";
@@ -375,6 +376,8 @@ const Dashboard = memo(function Dashboard({ state, index, child, onUpdate, paren
         <InsertLedger onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLedgerBox(inView(), undefined, undefined, typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
         <InsertCalendar days={4} onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newCalendarBox(inView(), typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
         <InsertCalendar days={8} onInsert={() => onChange(previous => ({ ...previous, ledgers: [...(previous.ledgers ?? []), newLongCalendarBox(previous.ledgers ?? [], inView(), typeof window === "undefined" ? Infinity : (window.innerWidth - 32) / view.zoom)] }))} />
+        <Button variant="outline" aria-label="New rendition" title="New rendition (condense this tab into a small box and start its next version; Ctrl+Z undoes it)" onClick={() => onChange(previous => nextRendition(previous, inView()))}
+          className="glow-button graph-insert aspect-square h-auto w-[68.2667px] max-w-[10.1333vw] self-end p-1 [&_svg]:size-7"><Layers aria-hidden="true" strokeWidth={1.25} /></Button>
       </div>
     </>}>
     <main className="board-fixed relative isolate flex min-h-[820px] w-[1100px] shrink-0 flex-col gap-6 bg-background p-6 text-foreground">
@@ -488,6 +491,7 @@ const HELP: [string, string][] = [
   ["Clock", "The time on the top border is your local time, set by the US Navy's master clock."],
   ["Timer", "The ring in the bottom left corner is a timer. Pick minutes or type a time (25, or 1:30), then Start. When it is up it chimes and flashes until you click it; the speaker in the top bar silences the chime. It keeps counting if you switch tabs or reload."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
+  ["Renditions", "The stacked-sheets button condenses the open tab into a small box you can read and edit, then unticks its checkboxes and sets its progress to 0. Words, amounts, graphs and pictures stay."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];
 
