@@ -286,7 +286,7 @@ export function GlowBoard() {
       const { parent, child, at } = renditionPrompt, tab = board.dashboards[parent], page = child === null ? tab : tab?.subTabs[child];
       return page && <div data-no-subtab-prompt role="dialog" aria-modal="false" aria-labelledby="rendition-title" className="subtab-prompt glow-box">
         <p id="rendition-title">save as completed rendition {nextNumber(page)}?</p>
-        <p className="text-[10px]">everything here is kept and opens from its box; this tab starts over empty{child === null && (tab?.subTabs.length ?? 0) > 0 ? ". Its sub tabs stay as they are" : ""}</p>
+        <p className="text-[10px]">everything here is kept and opens from its box; this tab starts over blank, with only its name{child === null && (tab?.subTabs.length ?? 0) > 0 ? ". Its sub tabs stay as they are" : ""}</p>
         <div className="flex justify-center gap-3">
           <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => { edit(previous => completeRendition(previous, parent, child, at)); setRenditionPrompt(null); }}>Yes</Button>
           <Button variant="outline" className="glow-button h-7 px-3 text-xs" onClick={() => setRenditionPrompt(null)}>No</Button>
@@ -505,7 +505,7 @@ const HELP: [string, string][] = [
   ["Clock", "The time on the top border is your local time, set by the US Navy's master clock."],
   ["Timer", "The ring in the bottom left corner is a timer. Pick minutes or type a time (25, or 1:30), then Start. When it is up it chimes and flashes until you click it; the speaker in the top bar silences the chime. It keeps counting if you switch tabs or reload."],
   ["Videos", "Video upload is not available right now. Videos start silent and only play while on screen and big enough. The speaker in the top bar silences every video on this device."],
-  ["Renditions", "The stacked-sheets button saves the open tab as a completed rendition and starts it over empty, with the same boxes and pictures. Click a rendition's box to open the old tab, still editable; the round arrow goes back."],
+  ["Renditions", "The stacked-sheets button saves the open tab as a completed rendition and starts it over blank: only its name stays. Click a rendition's box to open the old tab, still editable; the round arrow goes back."],
   ["Undo", "The arrow button or Ctrl+Z undoes your last 3 changes. The eye hides pictures and videos."],
 ];
 

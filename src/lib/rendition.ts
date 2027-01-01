@@ -1,4 +1,4 @@
-import { dayKey, isCalendar } from "@/components/ledger-box";
+import { dayKey } from "@/components/ledger-box";
 import { isArchive, newDashboard, type BoardState, type DashboardState, type NoteBoxState } from "@/lib/board-state";
 
 /**
@@ -13,13 +13,9 @@ const WIDTH = 120, HEIGHT = 72, GAP = 12;
 
 export const nextNumber = (page: DashboardState) => Math.max(0, ...page.notes.map(note => renditionNumber(note.id))) + 1;
 
-/** Same boxes, titles, codes and pictures in the same places, with nothing filled in; boxes of earlier renditions stay. */
+/** Only the tab's name is left, with the boxes of earlier renditions: boxes and pictures are data too (the user's rule). */
 export function emptied<D extends DashboardState>(page: D): D {
-  const zero = <M extends { value: number; boxFilled?: boolean[] | undefined }>(metric: M): M => ({ ...metric, value: 0, ...(metric.boxFilled ? { boxFilled: [] } : {}) });
-  return { ...page, items: page.items.map(item => ({ ...zero(item), text: "" })), bars: page.bars.map(zero),
-    notes: page.notes.map(note => renditionNumber(note.id) ? note : { ...note, text: "" }),
-    graphs: page.graphs.map(graph => ({ ...graph, values: graph.values.map(() => 0) })),
-    ledgers: page.ledgers.map(box => isCalendar(box) ? { ...box, calendar: true, rows: [] } : { ...box, rows: box.rows.map(row => ({ ...row, value: "" })) }) };
+  return { ...page, items: newDashboard().items, photos: [], graphs: [], bars: [], ledgers: [], notes: page.notes.filter(note => renditionNumber(note.id)) };
 }
 
 export function completeRendition(board: BoardState, parent: number, child: number | null, at: { x: number; y: number }, now = new Date()): BoardState {

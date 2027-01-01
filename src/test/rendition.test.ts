@@ -23,9 +23,8 @@ describe("renditions", () => {
     const { subTabs, ...content } = before.dashboards[0]!, tab = after.dashboards[0]!, old = after.dashboards[1]!.subTabs[0]!;
     expect(old).toEqual({ ...content, id: old.id });
     expect(tab.subTabs).toEqual(subTabs);
-    expect(tab.photos).toEqual(content.photos);
-    expect([tab.items[0]!.value, tab.bars[0]!.boxFilled, tab.notes[0]!.text, tab.graphs[0]!.values, tab.ledgers[0]!.rows[0]!.value, tab.ledgers[1]!.rows]).toEqual([0, [], "", [0, 0], "", []]);
-    expect(tab.notes[1]).toMatchObject({ id: old.id, label: "Rendition 1" });
+    expect([tab.title, tab.items[0]!.value, tab.photos, tab.bars, tab.graphs, tab.ledgers, tab.notes.length]).toEqual(["Rig", 0, [], [], [], [], 1]);
+    expect(tab.notes[0]).toMatchObject({ id: old.id, label: "Rendition 1" });
     const { targets, homes } = jumpPlaces(after, boardLines(after));
     expect([targets.get(old.id!), homes.get(old.id!)]).toEqual([{ parent: 1, child: 0 }, { parent: 0, child: null }]);
   });
@@ -34,8 +33,8 @@ describe("renditions", () => {
     for (let i = 0; i < 45; i++) board = completeRendition(board, 0, 0, at, now);
     board = reload(board);
     expect(board.dashboards.map(d => d.subTabs.length)).toEqual([1, 20, 20, 5]);
-    expect(board.dashboards[1]!.subTabs[2]!.notes.slice(1).map(n => n.label)).toEqual(["Rendition 1", "Rendition 2"]);
-    expect(board.dashboards[0]!.subTabs[0]!.notes).toHaveLength(46);
+    expect(board.dashboards[1]!.subTabs[2]!.notes.map(n => n.label)).toEqual(["Rendition 1", "Rendition 2"]);
+    expect(board.dashboards[0]!.subTabs[0]!.notes).toHaveLength(45);
   });
   it("keeps old tabs out of tasks, totals, home and scheduled unticking", () => {
     const after = completeRendition(start(), 0, null, at, now), one = { ...after, dashboards: after.dashboards.slice(0, 1) };
